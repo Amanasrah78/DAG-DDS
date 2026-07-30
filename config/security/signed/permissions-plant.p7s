@@ -1,0 +1,96 @@
+MIME-Version: 1.0
+Content-Type: multipart/signed; protocol="application/x-pkcs7-signature"; micalg="sha-256"; boundary="----37AFCA8C2B799E2309F7B7D186301819"
+
+This is an S/MIME signed message
+
+------37AFCA8C2B799E2309F7B7D186301819
+Content-Type: text/plain
+
+<?xml version="1.0" encoding="UTF-8"?>
+<dds xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+     xsi:noNamespaceSchemaLocation="https://www.omg.org/spec/DDS-SECURITY/20170901/omg_shared_ca_permissions.xsd">
+  <permissions>
+    <grant name="dagdds_plant">
+      <subject_name>CN=dagdds-plant,OU=Plant,O=DAG-DDS,C=JO</subject_name>
+      <validity>
+        <not_before>2026-07-30T00:00:00</not_before>
+        <not_after>2028-07-29T00:00:00</not_after>
+      </validity>
+      <allow_rule>
+        <domains><id>0</id></domains>
+        <publish>
+          <topics>
+            <topic>DAGDDS_VibrationTelemetry</topic>
+            <topic>DAGDDS_DiagnosticResult</topic>
+            <topic>DAGDDS_ControlAcknowledgement</topic>
+            <topic>DAGDDS_AuthorizationRequest</topic>
+            <topic>DAGDDS_AuditEvent</topic>
+          </topics>
+          <partitions><partition>dagdds.asset.compressor-7</partition></partitions>
+        </publish>
+        <subscribe>
+          <topics>
+            <topic>DAGDDS_DiagnosticRequest</topic>
+            <topic>DAGDDS_ControlCommand</topic>
+            <topic>DAGDDS_AuthorizationDecision</topic>
+            <topic>DAGDDS_RevocationNotice</topic>
+          </topics>
+          <partitions><partition>dagdds.asset.compressor-7</partition></partitions>
+        </subscribe>
+      </allow_rule>
+      <default>DENY</default>
+    </grant>
+  </permissions>
+</dds>
+
+------37AFCA8C2B799E2309F7B7D186301819
+Content-Type: application/x-pkcs7-signature; name="smime.p7s"
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="smime.p7s"
+
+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
+bqugMLbfyTx3XlEYagInKRDSkg==
+
+------37AFCA8C2B799E2309F7B7D186301819--
+
