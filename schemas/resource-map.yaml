@@ -1,0 +1,69 @@
+version: 1
+status: pre-manifest
+domain_id: 0
+asset_id: compressor-7
+partition: dagdds.asset.compressor-7
+wildcards_allowed: false
+
+topics:
+  - name: DAGDDS_VibrationTelemetry
+    type: dagdds::VibrationTelemetry
+    key_field: asset_id
+    publishers: [plant]
+    subscribers: [vendor]
+
+  - name: DAGDDS_DiagnosticRequest
+    type: dagdds::DiagnosticRequest
+    key_field: asset_id
+    publishers: [vendor]
+    subscribers: [plant]
+
+  - name: DAGDDS_DiagnosticResult
+    type: dagdds::DiagnosticResult
+    key_field: asset_id
+    publishers: [plant]
+    subscribers: [vendor]
+
+  - name: DAGDDS_ControlCommand
+    type: dagdds::ControlCommand
+    key_field: asset_id
+    publishers: [vendor]
+    subscribers: [plant]
+
+  - name: DAGDDS_ControlAcknowledgement
+    type: dagdds::ControlAcknowledgement
+    key_field: asset_id
+    publishers: [plant]
+    subscribers: [vendor]
+
+  - name: DAGDDS_AuthorizationRequest
+    type: dagdds::AuthorizationRequest
+    key_field: asset_id
+    publishers: [plant]
+    subscribers: [security]
+
+  - name: DAGDDS_AuthorizationDecision
+    type: dagdds::AuthorizationDecision
+    key_field: asset_id
+    publishers: [security]
+    subscribers: [plant]
+
+  - name: DAGDDS_RevocationNotice
+    type: dagdds::RevocationNotice
+    key_field: asset_id
+    publishers: [security]
+    subscribers: [plant]
+
+  - name: DAGDDS_AuditEvent
+    type: dagdds::AuditEvent
+    key_field: asset_id
+    publishers: [plant]
+    subscribers: [security]
+
+manifest_requirements:
+  - exact_domain
+  - exact_partition
+  - exact_topic
+  - exact_xtypes_identifier
+  - exact_direction
+  - admitted_asset_key

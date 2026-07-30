@@ -1,0 +1,98 @@
+module dagdds
+{
+  @appendable
+  struct VibrationTelemetry
+  {
+    @key string<64> asset_id;
+    unsigned long long sequence_number;
+    unsigned long long timestamp_ns;
+    double vibration_mm_s;
+    double temperature_c;
+  };
+
+  @appendable
+  struct DiagnosticRequest
+  {
+    @key string<64> asset_id;
+    string<64> request_id;
+    unsigned long long timestamp_ns;
+    string<128> diagnostic_type;
+  };
+
+  @appendable
+  struct DiagnosticResult
+  {
+    @key string<64> asset_id;
+    string<64> request_id;
+    unsigned long long timestamp_ns;
+    boolean healthy;
+    double health_score;
+    string<256> summary;
+  };
+
+  @appendable
+  struct ControlCommand
+  {
+    @key string<64> asset_id;
+    string<64> command_id;
+    unsigned long long timestamp_ns;
+    string<128> operation;
+    string<128> payload_digest;
+    string<128> permit_id;
+  };
+
+  @appendable
+  struct ControlAcknowledgement
+  {
+    @key string<64> asset_id;
+    string<64> command_id;
+    unsigned long long timestamp_ns;
+    boolean accepted;
+    string<256> reason;
+  };
+
+  @appendable
+  struct AuthorizationRequest
+  {
+    @key string<64> asset_id;
+    string<64> request_id;
+    unsigned long long timestamp_ns;
+    string<128> subject;
+    string<128> operation;
+    string<128> manifest_digest;
+  };
+
+  @appendable
+  struct AuthorizationDecision
+  {
+    @key string<64> asset_id;
+    string<64> request_id;
+    unsigned long long timestamp_ns;
+    boolean allowed;
+    string<128> permit_id;
+    unsigned long long graph_epoch;
+    string<128> provenance_digest;
+  };
+
+  @appendable
+  struct RevocationNotice
+  {
+    @key string<64> asset_id;
+    string<64> revocation_id;
+    unsigned long long timestamp_ns;
+    unsigned long long graph_epoch;
+    string<128> revoked_grant_id;
+  };
+
+  @appendable
+  struct AuditEvent
+  {
+    @key string<64> asset_id;
+    string<64> event_id;
+    unsigned long long timestamp_ns;
+    string<128> actor;
+    string<128> action;
+    string<64> outcome;
+    string<128> evidence_digest;
+  };
+};
