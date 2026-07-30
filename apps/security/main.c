@@ -1,0 +1,186 @@
+#include <dds/dds.h>
+
+#include <inttypes.h>
+#include <signal.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "dagdds_types.h"
+
+#define DAGDDS_DOMAIN_ID 0
+#define DAGDDS_PARTITION "dagdds.asset.compressor-7"
+#define DAGDDS_REQUEST_TOPIC "DAGDDS_AuthorizationRequest"
+#define DAGDDS_DECISION_TOPIC "DAGDDS_AuthorizationDecision"
+
+static volatile sig_atomic_t keep_running = 1;
+
+static void handle_signal(int signal_number)
+{
+    (void)signal_number;
+    keep_running = 0;
+}
+
+static int report_dds_error(const char *operation, dds_return_t code)
+{
+    fprintf(stderr, "SECURITY_ERROR: %s: %s\n",
+            operation, dds_strretcode(code));
+    return EXIT_FAILURE;
+}
+
+static uint64_t parse_count(int argc, char **argv)
+{
+    if (argc == 1)
+        return 0;
+
+    if (argc != 3 || strcmp(argv[1], "--count") != 0) {
+        fprintf(stderr, "usage: %s [--count requests]\n", argv[0]);
+        exit(EXIT_FAILURE);
+    }
+
+    char *end = NULL;
+    unsigned long long value = strtoull(argv[2], &end, 10);
+
+    if (argv[2][0] == '\0' || end == NULL || *end != '\0' || value == 0) {
+        fprintf(stderr, "SECURITY_ERROR: request count must be positive\n");
+        exit(EXIT_FAILURE);
+    }
+
+    return (uint64_t)value;
+}
+
+int main(int argc, char **argv)
+{
+    const uint64_t requested_count = parse_count(argc, argv);
+
+    signal(SIGINT, handle_signal);
+    signal(SIGTERM, handle_signal);
+
+    dds_entity_t participant =
+        dds_create_participant(DAGDDS_DOMAIN_ID, NULL, NULL);
+    if (participant < 0)
+        return report_dds_error("dds_create_participant", participant);
+
+    dds_entity_t request_topic = dds_create_topic(
+        participant,
+        &dagdds_AuthorizationRequest_desc,
+        DAGDDS_REQUEST_TOPIC,
+        NULL,
+        NULL);
+    if (request_topic < 0) {
+        dds_delete(participant);
+        return report_dds_error(
+            "dds_create_topic(AuthorizationRequest)", request_topic);
+    }
+
+    dds_entity_t decision_topic = dds_create_topic(
+        participant,
+        &dagdds_AuthorizationDecision_desc,
+        DAGDDS_DECISION_TOPIC,
+        NULL,
+        NULL);
+    if (decision_topic < 0) {
+        dds_delete(participant);
+        return report_dds_error(
+            "dds_create_topic(AuthorizationDecision)", decision_topic);
+    }
+
+    const char *partitions[] = {DAGDDS_PARTITION};
+
+    dds_qos_t *partition_qos = dds_create_qos();
+    dds_qset_partition(partition_qos, 1, partitions);
+
+    dds_entity_t subscriber =
+        dds_create_subscriber(participant, partition_qos, NULL);
+    if (subscriber < 0) {
+        dds_delete_qos(partition_qos);
+        dds_delete(participant);
+        return report_dds_error("dds_create_subscriber", subscriber);
+    }
+
+    dds_entity_t publisher =
+        dds_create_publisher(participant, partition_qos, NULL);
+    dds_delete_qos(partition_qos);
+    if (publisher < 0) {
+        dds_delete(participant);
+        return report_dds_error("dds_create_publisher", publisher);
+    }
+
+    dds_qos_t *endpoint_qos = dds_create_qos();
+    dds_qset_reliability(
+        endpoint_qos, DDS_RELIABILITY_RELIABLE, DDS_SECS(5));
+
+    dds_entity_t request_reader =
+        dds_create_reader(
+            subscriber, request_topic, endpoint_qos, NULL);
+    if (request_reader < 0) {
+        dds_delete_qos(endpoint_qos);
+        dds_delete(participant);
+        return report_dds_error(
+            "dds_create_reader(AuthorizationRequest)", request_reader);
+    }
+
+    dds_entity_t decision_writer =
+        dds_create_writer(
+            publisher, decision_topic, endpoint_qos, NULL);
+    dds_delete_qos(endpoint_qos);
+    if (decision_writer < 0) {
+        dds_delete(participant);
+        return report_dds_error(
+            "dds_create_writer(AuthorizationDecision)", decision_writer);
+    }
+
+    uint64_t processed = 0;
+
+    while (keep_running &&
+           (requested_count == 0 || processed < requested_count)) {
+        dagdds_AuthorizationRequest request = {0};
+        void *samples[1] = {&request};
+        dds_sample_info_t information[1];
+
+        dds_return_t count =
+            dds_take(request_reader, samples, information, 1, 1);
+        if (count < 0) {
+            dds_delete(participant);
+            return report_dds_error("dds_take", count);
+        }
+
+        if (count != 1 || !information[0].valid_data) {
+            dds_sleepfor(DDS_MSECS(100));
+            continue;
+        }
+
+        processed++;
+
+        dagdds_AuthorizationDecision decision = {0};
+        snprintf(decision.asset_id, sizeof decision.asset_id,
+                 "%s", request.asset_id);
+        snprintf(decision.request_id, sizeof decision.request_id,
+                 "%s", request.request_id);
+        decision.timestamp_ns = (uint64_t)dds_time();
+        decision.allowed = false;
+        decision.permit_id[0] = '\0';
+        decision.graph_epoch = 0;
+        snprintf(decision.provenance_digest,
+                 sizeof decision.provenance_digest,
+                 "%s", "authorization-engine-not-configured");
+
+        dds_return_t result =
+            dds_write(decision_writer, &decision);
+        if (result < 0) {
+            dds_delete(participant);
+            return report_dds_error("dds_write", result);
+        }
+
+        printf("SECURITY_DECISION: asset=%s request=%s "
+               "allowed=false graph_epoch=%" PRIu64 "\n",
+               decision.asset_id,
+               decision.request_id,
+               decision.graph_epoch);
+        fflush(stdout);
+    }
+
+    dds_delete(participant);
+    return EXIT_SUCCESS;
+}

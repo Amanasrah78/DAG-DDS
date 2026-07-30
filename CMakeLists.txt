@@ -1,0 +1,142 @@
+cmake_minimum_required(VERSION 3.16)
+
+project(dagdds VERSION 0.1.0 LANGUAGES C)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
+find_package(CycloneDDS REQUIRED)
+
+idlc_generate(
+  TARGET dagdds_types
+  FILES schemas/dagdds_types.idl
+  WARNINGS no-implicit-extensibility
+)
+
+add_executable(
+  dagdds_security_participant_smoke
+  tests/security_participant_smoke.c
+)
+target_link_libraries(
+  dagdds_security_participant_smoke
+  PRIVATE CycloneDDS::ddsc
+)
+
+add_executable(
+  dagdds_secure_topic_smoke
+  tests/secure_topic_smoke.c
+)
+target_link_libraries(
+  dagdds_secure_topic_smoke
+  PRIVATE dagdds_types CycloneDDS::ddsc
+)
+
+add_executable(
+  dagdds_authorization_roundtrip_smoke
+  tests/authorization_roundtrip_smoke.c
+)
+target_link_libraries(
+  dagdds_authorization_roundtrip_smoke
+  PRIVATE dagdds_types CycloneDDS::ddsc
+)
+
+add_executable(
+  dagdds_plant
+  apps/plant/main.c
+)
+target_link_libraries(
+  dagdds_plant
+  PRIVATE dagdds_types CycloneDDS::ddsc
+)
+
+add_executable(
+  dagdds_vendor
+  apps/vendor/main.c
+)
+target_link_libraries(
+  dagdds_vendor
+  PRIVATE dagdds_types CycloneDDS::ddsc
+)
+
+add_executable(
+  dagdds_plant_event_client
+  apps/plant/event_client.c
+)
+target_link_libraries(
+  dagdds_plant_event_client
+  PRIVATE dagdds_types CycloneDDS::ddsc
+)
+
+add_executable(
+  dagdds_security_event_service
+  apps/security/event_service.c
+)
+target_link_libraries(
+  dagdds_security_event_service
+  PRIVATE dagdds_types CycloneDDS::ddsc
+)
+
+add_executable(
+  dagdds_plant_control_service
+  apps/plant/control_service.c
+)
+target_link_libraries(
+  dagdds_plant_control_service
+  PRIVATE dagdds_types CycloneDDS::ddsc
+)
+
+add_executable(
+  dagdds_vendor_control_client
+  apps/vendor/control_client.c
+)
+target_link_libraries(
+  dagdds_vendor_control_client
+  PRIVATE dagdds_types CycloneDDS::ddsc
+)
+
+add_executable(
+  dagdds_plant_diagnostic_service
+  apps/plant/diagnostic_service.c
+)
+target_link_libraries(
+  dagdds_plant_diagnostic_service
+  PRIVATE dagdds_types CycloneDDS::ddsc
+)
+
+add_executable(
+  dagdds_vendor_diagnostic_client
+  apps/vendor/diagnostic_client.c
+)
+target_link_libraries(
+  dagdds_vendor_diagnostic_client
+  PRIVATE dagdds_types CycloneDDS::ddsc
+)
+
+add_executable(
+  dagdds_security
+  apps/security/main.c
+)
+target_link_libraries(
+  dagdds_security
+  PRIVATE dagdds_types CycloneDDS::ddsc
+)
+
+foreach(target
+    dagdds_authorization_roundtrip_smoke
+    dagdds_plant
+    dagdds_plant_event_client
+    dagdds_plant_control_service
+    dagdds_plant_diagnostic_service
+    dagdds_vendor
+    dagdds_vendor_control_client
+    dagdds_vendor_diagnostic_client
+    dagdds_security
+    dagdds_security_event_service
+    dagdds_security_participant_smoke
+    dagdds_secure_topic_smoke)
+  target_compile_options(
+    ${target}
+    PRIVATE -Wall -Wextra -Wpedantic
+  )
+endforeach()
