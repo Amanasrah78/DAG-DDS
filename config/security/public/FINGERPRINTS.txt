@@ -1,0 +1,15 @@
+# DAG-DDS Public Trust Anchors
+
+File: identity-ca-cert.pem
+subject=C=JO, O=DAG-DDS, OU=Identity Authority, CN=DAG-DDS Identity CA
+serial=6B260865948A4A217123000D4B94A209D786B582
+notBefore=Jul 30 10:24:09 2026 GMT
+notAfter=Jul 27 10:24:09 2036 GMT
+sha256 Fingerprint=A4:09:E9:3E:AF:51:EC:04:B6:ED:DF:FC:F8:4C:EE:2F:77:32:BA:46:08:DB:5E:A6:93:74:05:34:AE:F3:AC:43
+
+File: permissions-ca-cert.pem
+subject=C=JO, O=DAG-DDS, OU=Policy Authority, CN=DAG-DDS Permissions CA
+serial=32C4C235FD5FFD93C23D4F60000BB7F09B36D075
+notBefore=Jul 30 10:28:34 2026 GMT
+notAfter=Jul 27 10:28:34 2036 GMT
+sha256 Fingerprint=30:FC:AB:E4:1D:2C:20:D3:0B:4A:81:A2:0E:DC:BD:A0:23:F9:8A:19:BD:30:F8:19:55:84:30:7A:94:0C:32:F2
