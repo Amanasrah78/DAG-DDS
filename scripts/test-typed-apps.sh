@@ -25,6 +25,7 @@ deploy_and_build()
     CMakeLists.txt \
     schemas/dagdds_types.idl \
     apps \
+    services \
     tests |
   ssh -o BatchMode=yes -o ConnectTimeout=5 "$host" "
     set -e
@@ -36,6 +37,7 @@ deploy_and_build()
       -B '$remote_root/build' \
       -DCMAKE_PREFIX_PATH='$cyclonedds_prefix'
     cmake --build '$remote_root/build' --parallel
+    ctest --test-dir '$remote_root/build' --output-on-failure
   "
 }
 
