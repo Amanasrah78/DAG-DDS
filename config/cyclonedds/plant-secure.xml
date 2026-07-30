@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CycloneDDS xmlns="https://cdds.io/config">
+  <Domain Id="any">
+    <General>
+      <Interfaces>
+        <NetworkInterface name="enp26s0" multicast="false"/>
+      </Interfaces>
+      <AllowMulticast>false</AllowMulticast>
+    </General>
+    <Discovery>
+      <ParticipantIndex>auto</ParticipantIndex>
+      <MaxAutoParticipantIndex>99</MaxAutoParticipantIndex>
+      <Peers>
+        <Peer Address="10.10.20.10"/>
+        <Peer Address="10.10.30.10"/>
+      </Peers>
+    </Discovery>
+    <Security>
+      <Authentication>
+        <Library path="dds_security_auth" initFunction="init_authentication" finalizeFunction="finalize_authentication"/>
+        <IdentityCA>file:/etc/dagdds/security/trust/identity-ca-cert.pem</IdentityCA>
+        <IdentityCertificate>file:/etc/dagdds/security/identity/participant-cert.pem</IdentityCertificate>
+        <PrivateKey>file:/etc/dagdds/security/identity/participant-key.pem</PrivateKey>
+      </Authentication>
+      <Cryptographic>
+        <Library path="dds_security_crypto" initFunction="init_crypto" finalizeFunction="finalize_crypto"/>
+      </Cryptographic>
+      <AccessControl>
+        <Library path="dds_security_ac" initFunction="init_access_control" finalizeFunction="finalize_access_control"/>
+        <PermissionsCA>file:/etc/dagdds/security/trust/permissions-ca-cert.pem</PermissionsCA>
+        <Governance>file:/etc/dagdds/security/policy/governance.p7s</Governance>
+        <Permissions>file:/etc/dagdds/security/policy/permissions.p7s</Permissions>
+      </AccessControl>
+    </Security>
+  </Domain>
+</CycloneDDS>

@@ -42,4 +42,8 @@ Only public certificates, public keys, example configuration, schemas, source co
 
 ## Current state
 
-The isolated VM and DDS network baseline has been validated and snapshotted. The next implementation phase adds DDS Security identities, typed applications, signed manifests, delegation-graph verification, permits, revocation, and custom access-control enforcement.
+The isolated VM and DDS network baseline is validated. Plant, Vendor, and Security participants use RSA-2048 identity credentials, replacement Identity and Permissions CAs, signed governance, and participant-specific permissions. Cyclone DDS Security authentication, encryption, and access control are active.
+
+An authorized `DAGDDS_VibrationTelemetry` exchange from Plant to Vendor passed end-to-end. An unauthorized Vendor publication of the same topic was denied. RSA-3072 rollback archives remain on the participant VMs.
+
+The next implementation phase adds the typed DAG-DDS applications, signed manifests, delegation-graph verification, permits, revocation, and custom access-control enforcement.
