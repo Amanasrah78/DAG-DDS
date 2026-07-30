@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "dagdds_types.h"
+#include "authorization_engine.h"
 
 #define DAGDDS_DOMAIN_ID 0
 #define DAGDDS_PARTITION "dagdds.asset.compressor-7"
@@ -153,6 +154,19 @@ int main(int argc, char **argv)
 
         processed++;
 
+        dagdds_authorization_evaluation_t authorization = {0};
+        dagdds_authorization_status_t authorization_status =
+            dagdds_authorization_evaluate(
+                request.asset_id,
+                request.subject,
+                request.operation,
+                NULL,
+                0U,
+                &authorization);
+        const bool graph_supported =
+            authorization_status == DAGDDS_AUTHORIZATION_OK &&
+            authorization.graph_supported;
+
         dagdds_AuthorizationDecision decision = {0};
         snprintf(decision.asset_id, sizeof decision.asset_id,
                  "%s", request.asset_id);
@@ -161,10 +175,8 @@ int main(int argc, char **argv)
         decision.timestamp_ns = (uint64_t)dds_time();
         decision.allowed = false;
         decision.permit_id[0] = '\0';
-        decision.graph_epoch = 0;
-        snprintf(decision.provenance_digest,
-                 sizeof decision.provenance_digest,
-                 "%s", "authorization-engine-not-configured");
+        decision.graph_epoch = authorization.graph_epoch;
+        decision.provenance_digest[0] = '\0';
 
         dds_return_t result =
             dds_write(decision_writer, &decision);
@@ -174,9 +186,14 @@ int main(int argc, char **argv)
         }
 
         printf("SECURITY_DECISION: asset=%s request=%s "
-               "allowed=false graph_epoch=%" PRIu64 "\n",
+               "status=%s graph_supported=%s supports=%zu "
+               "final_allowed=false graph_epoch=%" PRIu64 "\n",
                decision.asset_id,
                decision.request_id,
+               dagdds_authorization_status_string(
+                   authorization_status),
+               graph_supported ? "true" : "false",
+               authorization.minimal_support_count,
                decision.graph_epoch);
         fflush(stdout);
     }

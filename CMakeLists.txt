@@ -13,6 +13,7 @@ enable_testing()
 add_library(
   dagdds_delegation_graph
   services/graph-authority/delegation_graph.c
+  services/graph-authority/authorization_engine.c
 )
 target_include_directories(
   dagdds_delegation_graph
@@ -38,6 +39,23 @@ target_compile_options(
 add_test(
   NAME delegation_graph
   COMMAND dagdds_delegation_graph_test
+)
+
+add_executable(
+  dagdds_authorization_engine_test
+  tests/authorization_engine_test.c
+)
+target_link_libraries(
+  dagdds_authorization_engine_test
+  PRIVATE dagdds_delegation_graph
+)
+target_compile_options(
+  dagdds_authorization_engine_test
+  PRIVATE -Wall -Wextra -Wpedantic
+)
+add_test(
+  NAME authorization_engine
+  COMMAND dagdds_authorization_engine_test
 )
 
 idlc_generate(
@@ -151,7 +169,7 @@ add_executable(
 )
 target_link_libraries(
   dagdds_security
-  PRIVATE dagdds_types CycloneDDS::ddsc
+  PRIVATE dagdds_delegation_graph dagdds_types CycloneDDS::ddsc
 )
 
 foreach(target
