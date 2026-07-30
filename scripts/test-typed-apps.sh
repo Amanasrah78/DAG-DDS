@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+remote_root="/tmp/dagdds-typed-apps-validation"
+cyclonedds_prefix="/opt/cyclonedds/11.0.1"
+cyclonedds_uri="file:///etc/cyclonedds/cyclonedds.xml"
+log_dir="$(mktemp -d)"
+
+trap 'rm -rf -- "$log_dir"' EXIT
+
+hosts=(
+  dagdds-plant
+  dagdds-vendor
+  dagdds-security
+)
+
+deploy_and_build()
+{
+  local host="$1"
+
+  echo "===== build: ${host} ====="
+
+  tar -C "$repo_root" -czf - \
+    CMakeLists.txt \
+    schemas/dagdds_types.idl \
+    apps \
+    tests |
+  ssh -o BatchMode=yes -o ConnectTimeout=5 "$host" "
+    set -e
+    source /etc/profile.d/cyclonedds.sh
+    mkdir -p '$remote_root'
+    tar -xzf - -C '$remote_root'
+    cmake \
+      -S '$remote_root' \
+      -B '$remote_root/build' \
+      -DCMAKE_PREFIX_PATH='$cyclonedds_prefix'
+    cmake --build '$remote_root/build' --parallel
+  "
+}
+
+run_participant_smoke()
+{
+  local host="$1"
+
+  echo "===== participant smoke: ${host} ====="
+
+  ssh -o BatchMode=yes -o ConnectTimeout=5 "$host" "
+    set -e
+    source /etc/profile.d/cyclonedds.sh
+    CYCLONEDDS_URI='$cyclonedds_uri' \
+      '$remote_root/build/dagdds_security_participant_smoke'
+  "
+}
+
+run_pair()
+{
+  local label="$1"
+  local server_host="$2"
+  local server_command="$3"
+  local client_host="$4"
+  local client_command="$5"
+  local server_log="$log_dir/${label}-server.log"
+  local client_log="$log_dir/${label}-client.log"
+  local server_pid
+
+  echo "===== ${label} ====="
+
+  ssh -o BatchMode=yes -o ConnectTimeout=5 "$server_host" "
+    source /etc/profile.d/cyclonedds.sh
+    CYCLONEDDS_URI='$cyclonedds_uri' \
+      timeout 35s $remote_root/build/$server_command
+  " >"$server_log" 2>&1 &
+  server_pid=$!
+
+  sleep 2
+
+  if ! ssh -o BatchMode=yes -o ConnectTimeout=5 "$client_host" "
+    source /etc/profile.d/cyclonedds.sh
+    CYCLONEDDS_URI='$cyclonedds_uri' \
+      timeout 35s $remote_root/build/$client_command
+  " >"$client_log" 2>&1; then
+    cat "$client_log"
+    wait "$server_pid" || true
+    cat "$server_log"
+    echo "${label}: FAIL" >&2
+    return 1
+  fi
+
+  if ! wait "$server_pid"; then
+    cat "$client_log"
+    cat "$server_log"
+    echo "${label}: FAIL" >&2
+    return 1
+  fi
+
+  cat "$client_log"
+  cat "$server_log"
+  echo "${label}: PASS"
+}
+
+for host in "${hosts[@]}"; do
+  deploy_and_build "$host"
+done
+
+for host in "${hosts[@]}"; do
+  run_participant_smoke "$host"
+done
+
+run_pair \
+  telemetry \
+  dagdds-vendor \
+  "dagdds_vendor --count 3" \
+  dagdds-plant \
+  "dagdds_plant --count 3"
+
+run_pair \
+  diagnostics \
+  dagdds-plant \
+  "dagdds_plant_diagnostic_service --count 1" \
+  dagdds-vendor \
+  "dagdds_vendor_diagnostic_client"
+
+run_pair \
+  authorization \
+  dagdds-security \
+  "dagdds_security --count 1" \
+  dagdds-plant \
+  "dagdds_authorization_roundtrip_smoke"
+
+run_pair \
+  control \
+  dagdds-plant \
+  "dagdds_plant_control_service --count 1" \
+  dagdds-vendor \
+  "dagdds_vendor_control_client"
+
+run_pair \
+  events \
+  dagdds-security \
+  "dagdds_security_event_service --count 1" \
+  dagdds-plant \
+  "dagdds_plant_event_client"
+
+echo "TYPED DAG-DDS SECURITY TESTS: PASS"

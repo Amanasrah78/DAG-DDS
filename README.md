@@ -46,4 +46,6 @@ The isolated VM and DDS network baseline is validated. Plant, Vendor, and Securi
 
 An authorized `DAGDDS_VibrationTelemetry` exchange from Plant to Vendor passed end-to-end. An unauthorized Vendor publication of the same topic was denied. RSA-3072 rollback archives remain on the participant VMs.
 
-The next implementation phase adds the typed DAG-DDS applications, signed manifests, delegation-graph verification, permits, revocation, and custom access-control enforcement.
+Typed applications now cover every topic in `schemas/resource-map.yaml`, with reproducible cross-domain tests documented in `docs/typed-applications.md`.
+
+The next implementation phase adds signed manifests, delegation-graph verification, permit issuance and validation, operational revocation handling, and custom access-control enforcement.
