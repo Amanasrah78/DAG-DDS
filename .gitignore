@@ -40,3 +40,7 @@ results/
 .vscode/
 .idea/
 *~
+
+# Explicitly tracked public DDS trust anchors
+!config/security/public/identity-ca-cert.pem
+!config/security/public/permissions-ca-cert.pem
