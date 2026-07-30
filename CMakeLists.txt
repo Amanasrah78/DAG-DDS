@@ -33,6 +33,15 @@ target_link_libraries(
 )
 
 add_executable(
+  dagdds_authorization_roundtrip_smoke
+  tests/authorization_roundtrip_smoke.c
+)
+target_link_libraries(
+  dagdds_authorization_roundtrip_smoke
+  PRIVATE dagdds_types CycloneDDS::ddsc
+)
+
+add_executable(
   dagdds_plant
   apps/plant/main.c
 )
@@ -50,9 +59,20 @@ target_link_libraries(
   PRIVATE dagdds_types CycloneDDS::ddsc
 )
 
+add_executable(
+  dagdds_security
+  apps/security/main.c
+)
+target_link_libraries(
+  dagdds_security
+  PRIVATE dagdds_types CycloneDDS::ddsc
+)
+
 foreach(target
+    dagdds_authorization_roundtrip_smoke
     dagdds_plant
     dagdds_vendor
+    dagdds_security
     dagdds_security_participant_smoke
     dagdds_secure_topic_smoke)
   target_compile_options(
