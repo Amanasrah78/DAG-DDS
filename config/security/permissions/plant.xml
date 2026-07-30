@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dds xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+     xsi:noNamespaceSchemaLocation="https://www.omg.org/spec/DDS-SECURITY/20170901/omg_shared_ca_permissions.xsd">
+  <permissions>
+    <grant name="dagdds_plant">
+      <subject_name>CN=dagdds-plant,OU=Plant,O=DAG-DDS,C=JO</subject_name>
+      <validity>
+        <not_before>2026-07-30T00:00:00</not_before>
+        <not_after>2028-07-29T00:00:00</not_after>
+      </validity>
+      <allow_rule>
+        <domains><id>0</id></domains>
+        <publish>
+          <topics>
+            <topic>DAGDDS_VibrationTelemetry</topic>
+            <topic>DAGDDS_DiagnosticResult</topic>
+            <topic>DAGDDS_ControlAcknowledgement</topic>
+            <topic>DAGDDS_AuthorizationRequest</topic>
+            <topic>DAGDDS_AuditEvent</topic>
+          </topics>
+          <partitions><partition>dagdds.asset.compressor-7</partition></partitions>
+        </publish>
+        <subscribe>
+          <topics>
+            <topic>DAGDDS_DiagnosticRequest</topic>
+            <topic>DAGDDS_ControlCommand</topic>
+            <topic>DAGDDS_AuthorizationDecision</topic>
+            <topic>DAGDDS_RevocationNotice</topic>
+          </topics>
+          <partitions><partition>dagdds.asset.compressor-7</partition></partitions>
+        </subscribe>
+      </allow_rule>
+      <default>DENY</default>
+    </grant>
+  </permissions>
+</dds>
