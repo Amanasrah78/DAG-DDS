@@ -1,0 +1,42 @@
+# Private keys and credentials
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.secret
+*.token
+.env
+.env.*
+!.env.example
+
+# DDS-generated security material
+certs/private/
+security/private/
+credentials/
+secrets/
+
+# Build outputs
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+*.o
+*.a
+*.so
+*.dylib
+
+# Runtime and test outputs
+logs/
+results/
+*.log
+*.pid
+*.pcap
+*.pcapng
+
+# Editors and macOS
+.DS_Store
+.vscode/
+.idea/
+*~

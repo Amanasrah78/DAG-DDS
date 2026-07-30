@@ -1,0 +1,45 @@
+# DAG-DDS
+
+DAG-DDS is a research testbed for revocation-precise authorization over signed AND-OR delegation graphs, enforced in cross-domain Cyclone DDS communication.
+
+## Virtual machines
+
+| VM | Role | Management IP | Private IP |
+|---|---|---:|---:|
+| `dagdds-base` | Powered-off template | None while isolated | None |
+| `dagdds-plant` | Plant and asset-owner domain | `172.16.201.10` | `10.10.10.10` |
+| `dagdds-vendor` | Vendor domain | `172.16.201.20` | `10.10.20.10` |
+| `dagdds-security` | Security authority and services | `172.16.201.30` | `10.10.30.10` |
+| `dagdds-gateway` | Controlled inter-domain router | `172.16.201.40` | `10.10.10.254`, `10.10.20.254`, `10.10.30.254` |
+
+## Network model
+
+The `172.16.201.0/24` VMware NAT network is used only for administration, software updates, and SSH from the Mac.
+
+DDS traffic uses three isolated private networks:
+
+- Plant: `10.10.10.0/24`
+- Vendor: `10.10.20.0/24`
+- Security: `10.10.30.0/24`
+
+The gateway permits DDS UDP traffic on ports `7400:7609` between Plant and Vendor, and between Plant and Security. Direct Vendor-to-Security forwarding is denied.
+
+Cyclone DDS binds to the private interface, disables multicast, and uses explicit discovery peers.
+
+## Software baseline
+
+- Ubuntu 24.04.4 LTS, AArch64
+- Cyclone DDS 11.0.1
+- Chrony time synchronization
+- SSH public-key authentication
+- UFW default-deny filtering
+
+## Repository policy
+
+Private keys, credentials, secrets, packet captures, runtime logs, build outputs, and experimental results are excluded from version control.
+
+Only public certificates, public keys, example configuration, schemas, source code, tests, and reproducible deployment definitions may be committed.
+
+## Current state
+
+The isolated VM and DDS network baseline has been validated and snapshotted. The next implementation phase adds DDS Security identities, typed applications, signed manifests, delegation-graph verification, permits, revocation, and custom access-control enforcement.
