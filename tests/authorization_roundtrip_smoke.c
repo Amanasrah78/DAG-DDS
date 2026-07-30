@@ -135,16 +135,31 @@ int main(void)
             if (decision.allowed) {
                 fprintf(stderr,
                         "AUTHORIZATION_SMOKE_FAIL: "
-                        "unconfigured engine allowed request\n");
+                        "manifest-unverified request was allowed\n");
+                return EXIT_FAILURE;
+            }
+
+            if (decision.graph_epoch != 1U) {
+                fprintf(stderr,
+                        "AUTHORIZATION_SMOKE_FAIL: "
+                        "expected graph epoch 1, received %" PRIu64 "\n",
+                        decision.graph_epoch);
+                return EXIT_FAILURE;
+            }
+
+            if (decision.permit_id[0] != '\0' ||
+                decision.provenance_digest[0] != '\0') {
+                fprintf(stderr,
+                        "AUTHORIZATION_SMOKE_FAIL: denied decision "
+                        "carried permit or provenance material\n");
                 return EXIT_FAILURE;
             }
 
             printf("AUTHORIZATION_SMOKE_PASS: request=%s "
                    "allowed=false graph_epoch=%" PRIu64
-                   " provenance=%s\n",
+                   " manifest_verified=false\n",
                    decision.request_id,
-                   decision.graph_epoch,
-                   decision.provenance_digest);
+                   decision.graph_epoch);
             dds_delete(participant);
             return EXIT_SUCCESS;
         }
