@@ -48,6 +48,8 @@ An authorized `DAGDDS_VibrationTelemetry` exchange from Plant to Vendor passed e
 
 Typed applications now cover every topic in `schemas/resource-map.yaml`, with reproducible cross-domain tests documented in `docs/typed-applications.md`.
 
-A bounded AND-OR delegation graph evaluator is now integrated with the Security authorization service. The diagnostic running case produces two inclusion-minimal supports and preserves an independent path after path-specific revocation. The service still returns `allowed=false` because manifest verification is not yet configured.
+A bounded AND-OR delegation graph evaluator is integrated with the Security authorization service. The diagnostic running case produces two inclusion-minimal supports and preserves an independent path after path-specific revocation.
 
-The next implementation phase adds signed manifest generation and verification, exact semantic-to-DDS resource resolution, provenance digests, permit issuance and validation, persistent revocation state, and custom access-control enforcement.
+The service now verifies a canonical CMS-signed resource manifest against a dedicated Manifest CA and exact Manifest Signer. It checks the request digest, validity interval, graph epoch, asset, subject, and operation. A valid diagnostic request reaches `authorization_ready=true`, but the external decision remains `allowed=false` because no enforceable permit has been issued.
+
+The next implementation phase adds provenance commitments, signed permit issuance and Plant-side validation, persistent revocation state, and custom access-control enforcement.

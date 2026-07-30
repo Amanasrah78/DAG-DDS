@@ -12,6 +12,8 @@
 #define DAGDDS_PARTITION "dagdds.asset.compressor-7"
 #define DAGDDS_REQUEST_TOPIC "DAGDDS_AuthorizationRequest"
 #define DAGDDS_DECISION_TOPIC "DAGDDS_AuthorizationDecision"
+#define DAGDDS_MANIFEST_DIGEST \
+    "bf408998f88f618fddf4c5b49f6d0c7c5ec4bf7d60b9e1aada25a2bea584af53"
 
 static int fail(const char *operation, dds_return_t code)
 {
@@ -114,7 +116,7 @@ int main(void)
     snprintf(request.operation, sizeof request.operation,
              "%s", "diagnose");
     snprintf(request.manifest_digest, sizeof request.manifest_digest,
-             "%s", "smoke-test-manifest");
+             "%s", DAGDDS_MANIFEST_DIGEST);
 
     dds_return_t result = dds_write(request_writer, &request);
     if (result < 0)
@@ -135,7 +137,7 @@ int main(void)
             if (decision.allowed) {
                 fprintf(stderr,
                         "AUTHORIZATION_SMOKE_FAIL: "
-                        "manifest-unverified request was allowed\n");
+                        "permit-less request was allowed\n");
                 return EXIT_FAILURE;
             }
 
@@ -157,7 +159,7 @@ int main(void)
 
             printf("AUTHORIZATION_SMOKE_PASS: request=%s "
                    "allowed=false graph_epoch=%" PRIu64
-                   " manifest_verified=false\n",
+                   " manifest_submitted=true permit_issued=false\n",
                    decision.request_id,
                    decision.graph_epoch);
             dds_delete(participant);
