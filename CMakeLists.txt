@@ -1,0 +1,62 @@
+cmake_minimum_required(VERSION 3.16)
+
+project(dagdds VERSION 0.1.0 LANGUAGES C)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
+find_package(CycloneDDS REQUIRED)
+
+idlc_generate(
+  TARGET dagdds_types
+  FILES schemas/dagdds_types.idl
+  WARNINGS no-implicit-extensibility
+)
+
+add_executable(
+  dagdds_security_participant_smoke
+  tests/security_participant_smoke.c
+)
+target_link_libraries(
+  dagdds_security_participant_smoke
+  PRIVATE CycloneDDS::ddsc
+)
+
+add_executable(
+  dagdds_secure_topic_smoke
+  tests/secure_topic_smoke.c
+)
+target_link_libraries(
+  dagdds_secure_topic_smoke
+  PRIVATE dagdds_types CycloneDDS::ddsc
+)
+
+add_executable(
+  dagdds_plant
+  apps/plant/main.c
+)
+target_link_libraries(
+  dagdds_plant
+  PRIVATE dagdds_types CycloneDDS::ddsc
+)
+
+add_executable(
+  dagdds_vendor
+  apps/vendor/main.c
+)
+target_link_libraries(
+  dagdds_vendor
+  PRIVATE dagdds_types CycloneDDS::ddsc
+)
+
+foreach(target
+    dagdds_plant
+    dagdds_vendor
+    dagdds_security_participant_smoke
+    dagdds_secure_topic_smoke)
+  target_compile_options(
+    ${target}
+    PRIVATE -Wall -Wextra -Wpedantic
+  )
+endforeach()
