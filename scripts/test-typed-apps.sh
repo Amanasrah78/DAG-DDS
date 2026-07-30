@@ -23,6 +23,7 @@ deploy_and_build()
 
   tar -C "$repo_root" -czf - \
     CMakeLists.txt \
+    config \
     schemas/dagdds_types.idl \
     apps \
     services \
@@ -65,6 +66,8 @@ run_pair()
   local client_command="$5"
   local server_log="$log_dir/${label}-server.log"
   local client_log="$log_dir/${label}-client.log"
+  local client_pattern="${6:-}"
+  local server_pattern="${7:-}"
   local server_pid
 
   echo "===== ${label} ====="
@@ -94,6 +97,22 @@ run_pair()
     cat "$client_log"
     cat "$server_log"
     echo "${label}: FAIL" >&2
+    return 1
+  fi
+
+  if [[ -n "$client_pattern" ]] &&
+     ! grep -Fq -- "$client_pattern" "$client_log"; then
+    cat "$client_log"
+    cat "$server_log"
+    echo "${label}: FAIL: missing client evidence" >&2
+    return 1
+  fi
+
+  if [[ -n "$server_pattern" ]] &&
+     ! grep -Fq -- "$server_pattern" "$server_log"; then
+    cat "$client_log"
+    cat "$server_log"
+    echo "${label}: FAIL: missing server evidence" >&2
     return 1
   fi
 
@@ -129,7 +148,9 @@ run_pair \
   dagdds-security \
   "dagdds_security --count 1" \
   dagdds-plant \
-  "dagdds_authorization_roundtrip_smoke"
+  "dagdds_authorization_roundtrip_smoke" \
+  "manifest_submitted=true permit_issued=false" \
+  "manifest_status=ok manifest_verified=true authorization_ready=true final_allowed=false"
 
 run_pair \
   control \

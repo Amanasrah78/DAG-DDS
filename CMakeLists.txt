@@ -7,8 +7,47 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
 find_package(CycloneDDS REQUIRED)
+find_package(OpenSSL REQUIRED)
 
 enable_testing()
+
+add_library(
+  dagdds_manifest_verifier
+  services/manifest/manifest_verifier.c
+)
+target_include_directories(
+  dagdds_manifest_verifier
+  PUBLIC services/manifest
+)
+target_link_libraries(
+  dagdds_manifest_verifier
+  PUBLIC OpenSSL::Crypto
+)
+target_compile_options(
+  dagdds_manifest_verifier
+  PRIVATE -Wall -Wextra -Wpedantic
+)
+
+add_executable(
+  dagdds_manifest_verifier_test
+  tests/manifest_verifier_test.c
+)
+target_link_libraries(
+  dagdds_manifest_verifier_test
+  PRIVATE dagdds_manifest_verifier
+)
+target_compile_options(
+  dagdds_manifest_verifier_test
+  PRIVATE -Wall -Wextra -Wpedantic
+)
+add_test(
+  NAME manifest_verifier
+  COMMAND dagdds_manifest_verifier_test
+    "${CMAKE_CURRENT_SOURCE_DIR}/config/manifest/resource-manifest.p7s"
+    "${CMAKE_CURRENT_SOURCE_DIR}/config/security/public/manifest-ca-cert.pem"
+    "${CMAKE_CURRENT_SOURCE_DIR}/config/security/public/manifest-signer-cert.pem"
+    "${CMAKE_CURRENT_SOURCE_DIR}/config/manifest/resource-manifest.json"
+)
 
 add_library(
   dagdds_delegation_graph
@@ -182,7 +221,11 @@ add_executable(
 )
 target_link_libraries(
   dagdds_security
-  PRIVATE dagdds_delegation_graph dagdds_types CycloneDDS::ddsc
+  PRIVATE
+    dagdds_delegation_graph
+    dagdds_manifest_verifier
+    dagdds_types
+    CycloneDDS::ddsc
 )
 
 foreach(target
