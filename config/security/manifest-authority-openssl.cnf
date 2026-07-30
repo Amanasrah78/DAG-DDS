@@ -1,0 +1,23 @@
+[ req ]
+prompt = no
+distinguished_name = ca_subject
+x509_extensions = ca_extensions
+default_md = sha256
+
+[ ca_subject ]
+C = JO
+O = DAG-DDS
+OU = Manifest Authority
+CN = DAG-DDS Manifest CA
+
+[ ca_extensions ]
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid:always,issuer
+basicConstraints = critical,CA:true,pathlen:0
+keyUsage = critical,keyCertSign,cRLSign
+
+[ manifest_signer_extensions ]
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid,issuer
+basicConstraints = critical,CA:false
+keyUsage = critical,digitalSignature

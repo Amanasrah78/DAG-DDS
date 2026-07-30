@@ -65,6 +65,19 @@ idlc_generate(
 )
 
 add_executable(
+  dagdds_xtypes_identifiers
+  tools/xtypes_identifiers.c
+)
+target_link_libraries(
+  dagdds_xtypes_identifiers
+  PRIVATE dagdds_types CycloneDDS::ddsc
+)
+target_compile_options(
+  dagdds_xtypes_identifiers
+  PRIVATE -Wall -Wextra -Wpedantic
+)
+
+add_executable(
   dagdds_security_participant_smoke
   tests/security_participant_smoke.c
 )
