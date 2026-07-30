@@ -1,0 +1,25 @@
+# DAG-DDS DDS Participant Identities
+
+Host: dagdds-plant
+subject=CN=dagdds-plant,OU=Plant,O=DAG-DDS,C=JO
+issuer=CN=DAG-DDS Identity CA,OU=Identity Authority,O=DAG-DDS,C=JO
+serial=4BEE754CB2AF135548601293081DB47DFB3A4720
+notBefore=Jul 30 10:50:36 2026 GMT
+notAfter=Jul 29 10:50:36 2028 GMT
+sha256 Fingerprint=FB:BF:69:38:59:86:56:C5:BD:66:90:A1:6A:C9:7F:46:29:48:0E:BA:CA:05:2D:7D:B4:53:A3:22:10:AF:A7:EC
+
+Host: dagdds-vendor
+subject=CN=dagdds-vendor,OU=Vendor,O=DAG-DDS,C=JO
+issuer=CN=DAG-DDS Identity CA,OU=Identity Authority,O=DAG-DDS,C=JO
+serial=4BEE754CB2AF135548601293081DB47DFB3A4721
+notBefore=Jul 30 11:06:10 2026 GMT
+notAfter=Jul 29 11:06:10 2028 GMT
+sha256 Fingerprint=4D:E3:70:D8:38:06:56:89:6E:59:AE:C7:86:A6:E6:01:0C:F4:68:41:A9:1A:07:64:BC:88:7F:34:61:8D:9C:70
+
+Host: dagdds-security
+subject=CN=dagdds-security,OU=Security,O=DAG-DDS,C=JO
+issuer=CN=DAG-DDS Identity CA,OU=Identity Authority,O=DAG-DDS,C=JO
+serial=4BEE754CB2AF135548601293081DB47DFB3A4722
+notBefore=Jul 30 11:14:26 2026 GMT
+notAfter=Jul 29 11:14:26 2028 GMT
+sha256 Fingerprint=B3:71:15:E1:42:60:BE:6B:76:BF:D6:46:CA:01:48:61:4C:80:EC:BA:AB:D2:D0:F5:98:B4:83:C6:8B:70:98:19
