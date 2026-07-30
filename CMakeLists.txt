@@ -60,6 +60,24 @@ target_link_libraries(
 )
 
 add_executable(
+  dagdds_plant_event_client
+  apps/plant/event_client.c
+)
+target_link_libraries(
+  dagdds_plant_event_client
+  PRIVATE dagdds_types CycloneDDS::ddsc
+)
+
+add_executable(
+  dagdds_security_event_service
+  apps/security/event_service.c
+)
+target_link_libraries(
+  dagdds_security_event_service
+  PRIVATE dagdds_types CycloneDDS::ddsc
+)
+
+add_executable(
   dagdds_plant_control_service
   apps/plant/control_service.c
 )
@@ -107,12 +125,14 @@ target_link_libraries(
 foreach(target
     dagdds_authorization_roundtrip_smoke
     dagdds_plant
+    dagdds_plant_event_client
     dagdds_plant_control_service
     dagdds_plant_diagnostic_service
     dagdds_vendor
     dagdds_vendor_control_client
     dagdds_vendor_diagnostic_client
     dagdds_security
+    dagdds_security_event_service
     dagdds_security_participant_smoke
     dagdds_secure_topic_smoke)
   target_compile_options(
