@@ -8,6 +8,38 @@ set(CMAKE_C_EXTENSIONS OFF)
 
 find_package(CycloneDDS REQUIRED)
 
+enable_testing()
+
+add_library(
+  dagdds_delegation_graph
+  services/graph-authority/delegation_graph.c
+)
+target_include_directories(
+  dagdds_delegation_graph
+  PUBLIC services/graph-authority
+)
+target_compile_options(
+  dagdds_delegation_graph
+  PRIVATE -Wall -Wextra -Wpedantic
+)
+
+add_executable(
+  dagdds_delegation_graph_test
+  tests/delegation_graph_test.c
+)
+target_link_libraries(
+  dagdds_delegation_graph_test
+  PRIVATE dagdds_delegation_graph
+)
+target_compile_options(
+  dagdds_delegation_graph_test
+  PRIVATE -Wall -Wextra -Wpedantic
+)
+add_test(
+  NAME delegation_graph
+  COMMAND dagdds_delegation_graph_test
+)
+
 idlc_generate(
   TARGET dagdds_types
   FILES schemas/dagdds_types.idl
