@@ -1,0 +1,43 @@
+version: 1
+
+ssh:
+  user: dagdds
+  identity_file: ~/.ssh/dagdds_admin
+  management_source: 172.16.201.1
+
+hosts:
+  plant:
+    hostname: dagdds-plant
+    management_ip: 172.16.201.10
+    private_interface: enp26s0
+    private_ip: 10.10.10.10
+    role: plant-domain
+
+  vendor:
+    hostname: dagdds-vendor
+    management_ip: 172.16.201.20
+    private_interface: enp26s0
+    private_ip: 10.10.20.10
+    role: vendor-domain
+
+  security:
+    hostname: dagdds-security
+    management_ip: 172.16.201.30
+    private_interface: enp26s0
+    private_ip: 10.10.30.10
+    role: security-authority
+
+  gateway:
+    hostname: dagdds-gateway
+    management_ip: 172.16.201.40
+    role: controlled-router
+    private_interfaces:
+      plant:
+        interface: enp3s0
+        ip: 10.10.10.254
+      vendor:
+        interface: enp11s0
+        ip: 10.10.20.254
+      security:
+        interface: enp26s0
+        ip: 10.10.30.254
