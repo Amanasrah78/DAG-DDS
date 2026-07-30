@@ -1,0 +1,10 @@
+type_name	minimal_type_id	complete_type_id
+dagdds::VibrationTelemetry	[MINIMAL c6da4ca20b9aa0bf0bbbfcbcd0c5]	[COMPLETE 600c4a9303a139a6e35af7222b0a]
+dagdds::DiagnosticRequest	[MINIMAL ba00c40e55309b377baca29d39fb]	[COMPLETE adfbdc7700afcfded1c7b7c2661f]
+dagdds::DiagnosticResult	[MINIMAL 78d59560e1a33c26e0a0608fec63]	[COMPLETE 08b095347b2ca8bc7f1a77ab44c1]
+dagdds::ControlCommand	[MINIMAL 387ba4e4d6217208fd4f7bda4516]	[COMPLETE d8a8af8c67fd81cc6da31c6fd2eb]
+dagdds::ControlAcknowledgement	[MINIMAL 08af5033ea38bff19cc14cd131a4]	[COMPLETE 27fec8fae97c8bc49d0cc421849a]
+dagdds::AuthorizationRequest	[MINIMAL dbc764167f0c9bba98c88da88cea]	[COMPLETE 0364039a2fd267e773c292dc2ad3]
+dagdds::AuthorizationDecision	[MINIMAL 09bc454a647ad729e6538ff9660b]	[COMPLETE 35f826392f4e99218c023dc60fcd]
+dagdds::RevocationNotice	[MINIMAL 37b599344313d1b1e0f942586fca]	[COMPLETE 8383c5d02ebccdfebd678a9eb0f4]
+dagdds::AuditEvent	[MINIMAL 9968423d608986c04a27e1bcb3a8]	[COMPLETE c15cec794ef2cbfe8f566dbc9f9b]

@@ -26,7 +26,8 @@ deploy_and_build()
     schemas/dagdds_types.idl \
     apps \
     services \
-    tests |
+    tests \
+    tools |
   ssh -o BatchMode=yes -o ConnectTimeout=5 "$host" "
     set -e
     source /etc/profile.d/cyclonedds.sh
