@@ -6,13 +6,22 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "dagdds_types.h"
+#include "manifest_profile.h"
+#include "permit_verifier.h"
 
 #define DAGDDS_DOMAIN_ID 0
 #define DAGDDS_PARTITION "dagdds.asset.compressor-7"
 #define DAGDDS_COMMAND_TOPIC "DAGDDS_ControlCommand"
 #define DAGDDS_ACK_TOPIC "DAGDDS_ControlAcknowledgement"
+#define DAGDDS_REQUEST_TOPIC "DAGDDS_AuthorizationRequest"
+#define DAGDDS_DECISION_TOPIC "DAGDDS_AuthorizationDecision"
+#define DAGDDS_PERMIT_CA \
+    "/etc/dagdds/security/permit/manifest-ca-cert.pem"
+#define DAGDDS_PERMIT_SIGNER \
+    "/etc/dagdds/security/permit/permit-signer-cert.pem"
 
 static volatile sig_atomic_t keep_running = 1;
 
@@ -26,6 +35,24 @@ static int report_dds_error(const char *operation, dds_return_t code)
 {
     fprintf(stderr, "PLANT_CONTROL_ERROR: %s: %s\n",
             operation, dds_strretcode(code));
+    return EXIT_FAILURE;
+}
+
+static int wait_for_security(dds_entity_t writer)
+{
+    for (int attempt = 0; attempt < 150; ++attempt) {
+        dds_publication_matched_status_t matched = {0};
+        dds_return_t result =
+            dds_get_publication_matched_status(writer, &matched);
+        if (result < 0)
+            return report_dds_error(
+                "dds_get_publication_matched_status", result);
+        if (matched.current_count > 0)
+            return EXIT_SUCCESS;
+        dds_sleepfor(DDS_MSECS(100));
+    }
+    fprintf(stderr,
+            "PLANT_CONTROL_ERROR: timed out waiting for Security\n");
     return EXIT_FAILURE;
 }
 
@@ -83,6 +110,16 @@ int main(int argc, char **argv)
         return report_dds_error(
             "dds_create_topic(ControlAcknowledgement)", ack_topic);
 
+    dds_entity_t request_topic = dds_create_topic(
+        participant, &dagdds_AuthorizationRequest_desc,
+        DAGDDS_REQUEST_TOPIC, NULL, NULL);
+    dds_entity_t decision_topic = dds_create_topic(
+        participant, &dagdds_AuthorizationDecision_desc,
+        DAGDDS_DECISION_TOPIC, NULL, NULL);
+    if (request_topic < 0 || decision_topic < 0)
+        return report_dds_error("dds_create_topic(Authorization)",
+                                request_topic < 0 ? request_topic : decision_topic);
+
     const char *partitions[] = {DAGDDS_PARTITION};
     dds_qos_t *partition_qos = dds_create_qos();
     dds_qset_partition(partition_qos, 1, partitions);
@@ -117,6 +154,21 @@ int main(int argc, char **argv)
         return report_dds_error(
             "dds_create_writer(ControlAcknowledgement)", ack_writer);
 
+    endpoint_qos = dds_create_qos();
+    dds_qset_reliability(
+        endpoint_qos, DDS_RELIABILITY_RELIABLE, DDS_SECS(5));
+    dds_entity_t request_writer = dds_create_writer(
+        publisher, request_topic, endpoint_qos, NULL);
+    dds_entity_t decision_reader = dds_create_reader(
+        subscriber, decision_topic, endpoint_qos, NULL);
+    dds_delete_qos(endpoint_qos);
+    if (request_writer < 0 || decision_reader < 0)
+        return report_dds_error("dds_create_endpoint(Authorization)",
+                                request_writer < 0 ? request_writer : decision_reader);
+
+    if (wait_for_security(request_writer) != EXIT_SUCCESS)
+        return EXIT_FAILURE;
+
     uint64_t processed = 0;
 
     while (keep_running &&
@@ -137,6 +189,72 @@ int main(int argc, char **argv)
 
         processed++;
 
+        dagdds_AuthorizationRequest authorization_request = {0};
+        snprintf(authorization_request.asset_id,
+                 sizeof authorization_request.asset_id,
+                 "%s", command.asset_id);
+        snprintf(authorization_request.request_id,
+                 sizeof authorization_request.request_id,
+                 "%s", command.command_id);
+        authorization_request.timestamp_ns = (uint64_t)dds_time();
+        snprintf(authorization_request.subject,
+                 sizeof authorization_request.subject,
+                 "%s", "dagdds-vendor");
+        snprintf(authorization_request.operation,
+                 sizeof authorization_request.operation,
+                 "%s", command.operation);
+        snprintf(authorization_request.manifest_digest,
+                 sizeof authorization_request.manifest_digest,
+                 "%s", DAGDDS_MANIFEST_EXPECTED_DIGEST);
+
+        dds_return_t authorization_write =
+            dds_write(request_writer, &authorization_request);
+        if (authorization_write < 0)
+            return report_dds_error(
+                "dds_write(AuthorizationRequest)", authorization_write);
+
+        bool permit_valid = false;
+        dagdds_permit_verify_status_t verify_status =
+            DAGDDS_PERMIT_VERIFY_SIGNATURE_ERROR;
+        for (int attempt = 0; attempt < 200; ++attempt) {
+            dagdds_AuthorizationDecision decision = {0};
+            void *decision_samples[1] = {&decision};
+            dds_sample_info_t decision_information[1];
+            dds_return_t decision_count = dds_take(
+                decision_reader, decision_samples,
+                decision_information, 1, 1);
+            if (decision_count < 0)
+                return report_dds_error(
+                    "dds_take(AuthorizationDecision)", decision_count);
+            if (decision_count == 1 &&
+                decision_information[0].valid_data &&
+                strcmp(decision.request_id,
+                       authorization_request.request_id) == 0) {
+                if (decision.allowed) {
+                    const dagdds_permit_expectation_t expected = {
+                        decision.permit_id,
+                        authorization_request.request_id,
+                        command.asset_id,
+                        "dagdds-vendor",
+                        command.operation,
+                        DAGDDS_MANIFEST_EXPECTED_DIGEST,
+                        decision.graph_epoch,
+                        decision.provenance_digest,
+                        (int64_t)time(NULL)
+                    };
+                    verify_status = dagdds_permit_verify_base64(
+                        decision.permit_cms_base64,
+                        DAGDDS_PERMIT_CA,
+                        DAGDDS_PERMIT_SIGNER,
+                        &expected);
+                    permit_valid =
+                        verify_status == DAGDDS_PERMIT_VERIFY_OK;
+                }
+                break;
+            }
+            dds_sleepfor(DDS_MSECS(100));
+        }
+
         dagdds_ControlAcknowledgement acknowledgement = {0};
         snprintf(acknowledgement.asset_id,
                  sizeof acknowledgement.asset_id,
@@ -145,10 +263,11 @@ int main(int argc, char **argv)
                  sizeof acknowledgement.command_id,
                  "%s", command.command_id);
         acknowledgement.timestamp_ns = (uint64_t)dds_time();
-        acknowledgement.accepted = false;
+        acknowledgement.accepted = permit_valid;
         snprintf(acknowledgement.reason,
                  sizeof acknowledgement.reason,
-                 "%s", "permit validation is not configured");
+                 "%s", permit_valid ? "signed permit validated" :
+                 dagdds_permit_verify_status_string(verify_status));
 
         dds_return_t write_result =
             dds_write(ack_writer, &acknowledgement);
@@ -156,9 +275,10 @@ int main(int argc, char **argv)
             return report_dds_error("dds_write", write_result);
 
         printf("PLANT_CONTROL_ACK: asset=%s command=%s "
-               "accepted=false reason=%s\n",
+               "accepted=%s reason=%s\n",
                acknowledgement.asset_id,
                acknowledgement.command_id,
+               acknowledgement.accepted ? "true" : "false",
                acknowledgement.reason);
         fflush(stdout);
     }

@@ -2,6 +2,8 @@
 #define _DARWIN_C_SOURCE
 
 #include "permit_issuer.h"
+#include "permit_verifier.h"
+#include "manifest_profile.h"
 
 #include <openssl/bio.h>
 #include <openssl/buffer.h>
@@ -201,7 +203,7 @@ static bool test_issue_and_verify(const fixture_t *fixture)
         "compressor-7",
         "dagdds-vendor",
         "set-speed",
-        "bf408998f88f618fddf4c5b49f6d0c7c5ec4bf7d60b9e1aada25a2bea584af53",
+        DAGDDS_MANIFEST_EXPECTED_DIGEST,
         1U,
         "1111111111111111111111111111111111111111111111111111111111111111",
         INT64_C(1800000000),
@@ -223,6 +225,41 @@ static bool test_issue_and_verify(const fixture_t *fixture)
     CHECK(result.issued_at == claims.issued_at);
     CHECK(result.expires_at == claims.expires_at);
     CHECK(verify_issued_permit(fixture, &result));
+    const dagdds_permit_expectation_t expected = {
+        result.permit_id,
+        claims.request_id,
+        claims.asset_id,
+        claims.subject,
+        claims.operation,
+        claims.manifest_digest,
+        claims.graph_epoch,
+        claims.provenance_digest,
+        INT64_C(1800000100)
+    };
+    CHECK(dagdds_permit_verify_base64(
+              result.permit_cms_base64,
+              fixture->manifest_ca,
+              fixture->signer_certificate,
+              &expected) == DAGDDS_PERMIT_VERIFY_OK);
+
+    dagdds_permit_expectation_t wrong = expected;
+    wrong.operation = "diagnose";
+    CHECK(dagdds_permit_verify_base64(
+              result.permit_cms_base64,
+              fixture->manifest_ca,
+              fixture->signer_certificate,
+              &wrong) == DAGDDS_PERMIT_VERIFY_BINDING_ERROR);
+
+    char tampered[DAGDDS_PERMIT_BASE64_CAPACITY];
+    snprintf(tampered, sizeof(tampered), "%s",
+             result.permit_cms_base64);
+    CHECK(strlen(tampered) > 32U);
+    tampered[32] = tampered[32] == 'A' ? 'B' : 'A';
+    CHECK(dagdds_permit_verify_base64(
+              tampered,
+              fixture->manifest_ca,
+              fixture->signer_certificate,
+              &expected) != DAGDDS_PERMIT_VERIFY_OK);
     CHECK(unlink(result.permit_path) == 0);
     CHECK(rmdir(directory) == 0);
     return true;
@@ -235,15 +272,16 @@ static bool test_invalid_claims(const fixture_t *fixture)
         "compressor-7",
         "dagdds-vendor",
         "set-speed",
-        "bf408998f88f618fddf4c5b49f6d0c7c5ec4bf7d60b9e1aada25a2bea584af53",
+        DAGDDS_MANIFEST_EXPECTED_DIGEST,
         1U,
         "1111111111111111111111111111111111111111111111111111111111111111",
         INT64_C(1800000000),
         INT64_C(1800000300)
     };
-    dagdds_permit_result_t result = {
-        true, "stale", "stale", 1, 2
-    };
+    dagdds_permit_result_t result = {0};
+
+    result.issued = true;
+    snprintf(result.permit_id, sizeof(result.permit_id), "%s", "stale");
 
     CHECK(dagdds_permit_issue(
               "/tmp",
@@ -275,7 +313,7 @@ static bool test_missing_key(const fixture_t *fixture)
         "compressor-7",
         "dagdds-vendor",
         "set-speed",
-        "bf408998f88f618fddf4c5b49f6d0c7c5ec4bf7d60b9e1aada25a2bea584af53",
+        DAGDDS_MANIFEST_EXPECTED_DIGEST,
         1U,
         "1111111111111111111111111111111111111111111111111111111111111111",
         INT64_C(1800000000),

@@ -137,6 +137,7 @@ manifest = {
   "format" => "dagdds-resource-manifest",
   "version" => 1,
   "manifest_id" => metadata.fetch("id"),
+  "manifest_revision" => metadata.fetch("revision"),
   "graph_epoch" => metadata.fetch("graph_epoch"),
   "validity" => {
     "not_before" => metadata.fetch("not_before"),

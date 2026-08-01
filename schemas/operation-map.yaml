@@ -5,7 +5,8 @@ partition: dagdds.asset.compressor-7
 default: deny
 
 manifest:
-  id: compressor-7-authorization-epoch-1
+  id: compressor-7-authorization-v2
+  revision: 2
   graph_epoch: 1
   not_before: "2026-07-30T00:00:00Z"
   not_after: "2027-07-30T00:00:00Z"

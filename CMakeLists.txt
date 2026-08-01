@@ -11,6 +11,10 @@ find_package(OpenSSL REQUIRED)
 
 enable_testing()
 
+include_directories(
+  "${CMAKE_CURRENT_SOURCE_DIR}/config/manifest"
+)
+
 option(
   DAGDDS_ENABLE_PERMIT_ISSUER_TESTS
   "Run tests that require the Security VM permit-signing key"
@@ -54,7 +58,6 @@ add_test(
     "${CMAKE_CURRENT_SOURCE_DIR}/config/security/public/manifest-signer-cert.pem"
     "${CMAKE_CURRENT_SOURCE_DIR}/config/manifest/resource-manifest.json"
 )
-
 add_library(
   dagdds_delegation_graph
   services/graph-authority/delegation_graph.c
@@ -124,13 +127,30 @@ target_compile_options(
   PRIVATE -Wall -Wextra -Wpedantic
 )
 
+add_library(
+  dagdds_permit_verifier
+  services/permit/permit_verifier.c
+)
+target_include_directories(
+  dagdds_permit_verifier
+  PUBLIC services/permit
+)
+target_link_libraries(
+  dagdds_permit_verifier
+  PUBLIC OpenSSL::Crypto
+)
+target_compile_options(
+  dagdds_permit_verifier
+  PRIVATE -Wall -Wextra -Wpedantic
+)
+
 add_executable(
   dagdds_permit_issuer_test
   tests/permit_issuer_test.c
 )
 target_link_libraries(
   dagdds_permit_issuer_test
-  PRIVATE dagdds_permit_issuer
+  PRIVATE dagdds_permit_issuer dagdds_permit_verifier
 )
 target_compile_options(
   dagdds_permit_issuer_test
@@ -235,7 +255,7 @@ add_executable(
 )
 target_link_libraries(
   dagdds_plant_control_service
-  PRIVATE dagdds_types CycloneDDS::ddsc
+  PRIVATE dagdds_permit_verifier dagdds_types CycloneDDS::ddsc
 )
 
 add_executable(
