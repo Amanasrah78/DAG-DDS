@@ -22,6 +22,30 @@ option(
 )
 
 add_library(
+  dagdds_revocation_state
+  services/revocation/revocation_store.c
+  services/revocation/replay_store.c
+)
+target_include_directories(
+  dagdds_revocation_state
+  PUBLIC services/revocation
+)
+target_compile_options(
+  dagdds_revocation_state
+  PRIVATE -Wall -Wextra -Wpedantic
+)
+
+add_executable(dagdds_revocation_store_test tests/revocation_store_test.c)
+target_link_libraries(dagdds_revocation_store_test PRIVATE dagdds_revocation_state)
+target_compile_options(dagdds_revocation_store_test PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME revocation_store COMMAND dagdds_revocation_store_test)
+
+add_executable(dagdds_replay_store_test tests/replay_store_test.c)
+target_link_libraries(dagdds_replay_store_test PRIVATE dagdds_revocation_state)
+target_compile_options(dagdds_replay_store_test PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME replay_store COMMAND dagdds_replay_store_test)
+
+add_library(
   dagdds_manifest_verifier
   services/manifest/manifest_verifier.c
 )
@@ -237,7 +261,7 @@ add_executable(
 )
 target_link_libraries(
   dagdds_plant_event_client
-  PRIVATE dagdds_types CycloneDDS::ddsc
+  PRIVATE dagdds_revocation_state dagdds_types CycloneDDS::ddsc
 )
 
 add_executable(
@@ -246,7 +270,7 @@ add_executable(
 )
 target_link_libraries(
   dagdds_security_event_service
-  PRIVATE dagdds_types CycloneDDS::ddsc
+  PRIVATE dagdds_revocation_state dagdds_types CycloneDDS::ddsc
 )
 
 add_executable(
@@ -255,7 +279,8 @@ add_executable(
 )
 target_link_libraries(
   dagdds_plant_control_service
-  PRIVATE dagdds_permit_verifier dagdds_types CycloneDDS::ddsc
+  PRIVATE dagdds_permit_verifier dagdds_revocation_state
+          dagdds_types CycloneDDS::ddsc
 )
 
 add_executable(
@@ -295,6 +320,7 @@ target_link_libraries(
     dagdds_delegation_graph
     dagdds_manifest_verifier
     dagdds_permit_issuer
+    dagdds_revocation_state
     dagdds_types
     CycloneDDS::ddsc
 )

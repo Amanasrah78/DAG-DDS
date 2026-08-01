@@ -54,4 +54,6 @@ The service verifies a canonical CMS-signed resource manifest against a dedicate
 
 Permit issuance changes the authorization decision to `allowed=true` only after the signed artifact has been written successfully. The encrypted authorization-decision topic carries the artifact to Plant, which independently verifies its signature, signer, content address, semantic bindings, graph epoch, provenance, and validity interval before accepting a Vendor control command.
 
-The next implementation phase adds command-payload binding, consumed-permit replay protection, persistent revocation state, and custom access-control enforcement.
+Security and Plant now maintain persistent, fail-closed revocation state with monotonic graph epochs. Plant also maintains a synchronized consumed-permit ledger and rejects reuse of either a permit or request identifier after restart. Cross-VM tests demonstrate fresh-permit acceptance, replay rejection, epoch-2 revocation propagation, and denial of control after revoking the Vendor control edge.
+
+The next implementation phase adds exact command-payload binding, authenticated state replication and rollback protection, and custom DDS AccessControl enforcement.

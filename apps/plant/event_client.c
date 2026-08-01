@@ -7,12 +7,22 @@
 #include <string.h>
 
 #include "dagdds_types.h"
+#include "revocation_store.h"
 
 #define DAGDDS_DOMAIN_ID 0
 #define DAGDDS_PARTITION "dagdds.asset.compressor-7"
 #define DAGDDS_AUDIT_TOPIC "DAGDDS_AuditEvent"
 #define DAGDDS_REVOCATION_TOPIC "DAGDDS_RevocationNotice"
 #define DAGDDS_ASSET_ID "compressor-7"
+#define DAGDDS_REVOCATION_STATE_DEFAULT \
+    "/var/lib/dagdds/revocation/plant.state"
+
+static const char *revocation_state_path(void)
+{
+    const char *path = getenv("DAGDDS_REVOCATION_STATE");
+    return path != NULL && path[0] != '\0'
+               ? path : DAGDDS_REVOCATION_STATE_DEFAULT;
+}
 
 static int report_dds_error(const char *operation, dds_return_t code)
 {
@@ -151,6 +161,16 @@ int main(void)
         if (count == 1 && information[0].valid_data &&
             strcmp(revocation.revocation_id,
                    expected_revocation_id) == 0) {
+            bool changed = false;
+            dagdds_revocation_status_t status = dagdds_revocation_apply(
+                revocation_state_path(), revocation.revocation_id,
+                revocation.revoked_grant_id,
+                revocation.graph_epoch, &changed);
+            if (status != DAGDDS_REVOCATION_OK || !changed) {
+                fprintf(stderr, "PLANT_EVENT_ERROR: revocation: %s\n",
+                        dagdds_revocation_status_string(status));
+                return EXIT_FAILURE;
+            }
             printf("PLANT_REVOCATION_NOTICE: asset=%s revocation=%s "
                    "grant=%s graph_epoch=%" PRIu64 "\n",
                    revocation.asset_id,
