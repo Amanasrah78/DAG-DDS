@@ -52,36 +52,40 @@ summarize(
   %w[benchmark parameter],
   "latency_ns"
 )
-summarize(
-  File.join(raw, "permit.csv"),
-  File.join(summary, "permit.csv"),
-  ["benchmark"],
-  "latency_ns"
-)
-summarize(
-  File.join(raw, "dds.csv"),
-  File.join(summary, "dds.csv"),
-  %w[benchmark mode],
-  "latency_ns"
-)
-summarize(
-  File.join(raw, "resources.csv"),
-  File.join(summary, "resources_elapsed.csv"),
-  %w[mode role],
-  "elapsed_s"
-)
-summarize(
-  File.join(raw, "resources.csv"),
-  File.join(summary, "resources_rss.csv"),
-  %w[mode role],
-  "max_rss_kib"
-)
-summarize(
-  File.join(raw, "revocation.csv"),
-  File.join(summary, "revocation.csv"),
-  [],
-  "convergence_ns"
-)
+
+availability_input = File.join(raw, "availability.csv")
+if File.exist?(availability_input)
+  availability_rows = CSV.read(availability_input, headers: true)
+  CSV.open(File.join(summary, "availability.csv"), "w") do |csv|
+    csv << %w[model alternatives revoked_paths cases authorized
+              availability_fraction false_denials false_denial_fraction]
+    availability_rows.each do |row|
+      cases = Integer(row.fetch("cases"))
+      authorized = Integer(row.fetch("authorized"))
+      false_denials = Integer(row.fetch("false_denials"))
+      csv << [
+        row.fetch("model"), row.fetch("alternatives"),
+        row.fetch("revoked_paths"), cases, authorized,
+        authorized.fdiv(cases), false_denials,
+        false_denials.fdiv(cases)
+      ]
+    end
+  end
+end
+
+optional_summaries = [
+  ["permit.csv", "permit.csv", ["benchmark"], "latency_ns"],
+  ["dds.csv", "dds.csv", %w[benchmark mode], "latency_ns"],
+  ["resources.csv", "resources_elapsed.csv", %w[mode role], "elapsed_s"],
+  ["resources.csv", "resources_rss.csv", %w[mode role], "max_rss_kib"],
+  ["revocation.csv", "revocation.csv", [], "convergence_ns"]
+]
+optional_summaries.each do |input_name, output_name, groups, value|
+  input = File.join(raw, input_name)
+  next unless File.exist?(input)
+
+  summarize(input, File.join(summary, output_name), groups, value)
+end
 
 matrix = [
   ["OR alternative support", "pass", "delegation_graph unit test", "Inclusion-minimal alternatives retained"],

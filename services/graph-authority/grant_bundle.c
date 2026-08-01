@@ -194,18 +194,13 @@ dagdds_grant_status_t dagdds_grant_bundle_parse(
                      ? DAGDDS_GRANT_TIME_ERROR : DAGDDS_GRANT_FORMAT_ERROR;
         goto cleanup;
     }
-    for (size_t index = 0U; index < bundle->graph.node_count; ++index) {
-        dagdds_support_family_t supports;
-        if (dagdds_graph_evaluate(&bundle->graph,
-                bundle->graph.nodes[index].node_id, &supports) !=
-            DAGDDS_GRAPH_OK) {
-            status = DAGDDS_GRANT_GRAPH_ERROR;
-            goto cleanup;
-        }
+    if (dagdds_graph_validate(&bundle->graph) != DAGDDS_GRAPH_OK) {
+        status = DAGDDS_GRANT_GRAPH_ERROR;
+        goto cleanup;
     }
     for (size_t index = 0U; index < bundle->binding_count; ++index) {
         dagdds_support_family_t supports;
-        if (dagdds_graph_evaluate(&bundle->graph,
+        if (dagdds_graph_evaluate_validated(&bundle->graph,
                 bundle->bindings[index].target_node, &supports) !=
             DAGDDS_GRAPH_OK) {
             status = DAGDDS_GRANT_GRAPH_ERROR;

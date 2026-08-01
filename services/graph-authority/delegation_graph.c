@@ -324,7 +324,7 @@ static dagdds_graph_status_t support_union(
 typedef struct {
     const dagdds_graph_t *graph;
     unsigned char state[DAGDDS_GRAPH_MAX_NODES];
-    dagdds_support_family_t *memo;
+    dagdds_support_family_t *memo[DAGDDS_GRAPH_MAX_NODES];
 } evaluation_context_t;
 
 static dagdds_graph_status_t evaluate_node(evaluation_context_t *context,
@@ -378,14 +378,14 @@ static dagdds_graph_status_t evaluate_and_node(
              ++left_index) {
             for (right_index = 0U;
                  right_index <
-                     context->memo[resolved_index].support_count;
+                     context->memo[resolved_index]->support_count;
                  ++right_index) {
                 dagdds_support_t combined;
 
                 status = support_union(
                     &current->supports[left_index],
                     &context->memo[resolved_index]
-                         .supports[right_index],
+                         ->supports[right_index],
                     &combined);
 
                 if (status == DAGDDS_GRAPH_OK) {
@@ -440,7 +440,14 @@ static dagdds_graph_status_t evaluate_node(evaluation_context_t *context,
 
     context->state[node_index] = 1U;
     node = &context->graph->nodes[node_index];
-    family = &context->memo[node_index];
+    if (context->memo[node_index] == NULL) {
+        context->memo[node_index] = calloc(1U, sizeof(*family));
+        if (context->memo[node_index] == NULL) {
+            context->state[node_index] = 0U;
+            return DAGDDS_GRAPH_LIMIT_EXCEEDED;
+        }
+    }
+    family = context->memo[node_index];
     memset(family, 0, sizeof(*family));
 
     switch (node->type) {
@@ -471,13 +478,13 @@ static dagdds_graph_status_t evaluate_node(evaluation_context_t *context,
 
         for (support_index = 0U;
              support_index <
-                 context->memo[resolved_index].support_count;
+                 context->memo[resolved_index]->support_count;
              ++support_index) {
             dagdds_support_t extended;
 
             status = support_add_edge(
                 &context->memo[resolved_index]
-                     .supports[support_index],
+                     ->supports[support_index],
                 node->edge_id,
                 &extended);
 
@@ -512,12 +519,12 @@ static dagdds_graph_status_t evaluate_node(evaluation_context_t *context,
 
             for (support_index = 0U;
                  support_index <
-                     context->memo[resolved_index].support_count;
+                     context->memo[resolved_index]->support_count;
                  ++support_index) {
                 status = family_insert_minimal(
                     family,
                     &context->memo[resolved_index]
-                         .supports[support_index]);
+                         ->supports[support_index]);
 
                 if (status != DAGDDS_GRAPH_OK) {
                     break;
@@ -580,10 +587,21 @@ static int compare_supports(const void *left_value,
     return 0;
 }
 
-dagdds_graph_status_t dagdds_graph_evaluate(
+static void evaluation_context_fini(evaluation_context_t *context)
+{
+    size_t index;
+
+    for (index = 0U; index < DAGDDS_GRAPH_MAX_NODES; ++index) {
+        free(context->memo[index]);
+        context->memo[index] = NULL;
+    }
+}
+
+static dagdds_graph_status_t evaluate_graph(
     const dagdds_graph_t *graph,
     const char *target_node_id,
-    dagdds_support_family_t *result)
+    dagdds_support_family_t *result,
+    bool validate_all_nodes)
 {
     evaluation_context_t context;
     dagdds_graph_status_t status = DAGDDS_GRAPH_OK;
@@ -610,22 +628,21 @@ dagdds_graph_status_t dagdds_graph_evaluate(
 
     memset(&context, 0, sizeof(context));
     context.graph = graph;
-    context.memo = calloc(graph->node_count, sizeof(*context.memo));
 
-    if (context.memo == NULL) {
-        return DAGDDS_GRAPH_LIMIT_EXCEEDED;
-    }
+    if (validate_all_nodes) {
+        for (index = 0U; index < graph->node_count; ++index) {
+            status = evaluate_node(&context, index);
 
-    for (index = 0U; index < graph->node_count; ++index) {
-        status = evaluate_node(&context, index);
-
-        if (status != DAGDDS_GRAPH_OK) {
-            break;
+            if (status != DAGDDS_GRAPH_OK) {
+                break;
+            }
         }
+    } else {
+        status = evaluate_node(&context, target_index);
     }
 
     if (status == DAGDDS_GRAPH_OK) {
-        *result = context.memo[target_index];
+        *result = *context.memo[target_index];
 
         qsort(result->supports,
               result->support_count,
@@ -633,9 +650,38 @@ dagdds_graph_status_t dagdds_graph_evaluate(
               compare_supports);
     }
 
-    free(context.memo);
+    evaluation_context_fini(&context);
 
     return status;
+}
+
+dagdds_graph_status_t dagdds_graph_evaluate(
+    const dagdds_graph_t *graph,
+    const char *target_node_id,
+    dagdds_support_family_t *result)
+{
+    return evaluate_graph(graph, target_node_id, result, true);
+}
+
+dagdds_graph_status_t dagdds_graph_validate(const dagdds_graph_t *graph)
+{
+    dagdds_support_family_t result;
+
+    if (graph == NULL || graph->node_count == 0U) {
+        return DAGDDS_GRAPH_INVALID_ARGUMENT;
+    }
+
+    return evaluate_graph(
+        graph, graph->nodes[graph->node_count - 1U].node_id,
+        &result, true);
+}
+
+dagdds_graph_status_t dagdds_graph_evaluate_validated(
+    const dagdds_graph_t *graph,
+    const char *target_node_id,
+    dagdds_support_family_t *result)
+{
+    return evaluate_graph(graph, target_node_id, result, false);
 }
 
 dagdds_graph_status_t dagdds_support_family_is_active(

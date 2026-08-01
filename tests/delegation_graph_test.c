@@ -322,6 +322,48 @@ static bool test_node_limit_failure(void)
     return true;
 }
 
+static bool test_validation_evaluation_separation(void)
+{
+    dagdds_graph_t *graph = new_graph();
+    dagdds_support_family_t result;
+    const char *expected[] = {"e-target"};
+
+    CHECK(graph != NULL);
+    CHECK(dagdds_graph_add_node(
+              graph, DAGDDS_NODE_ROOT_GRANT,
+              "unrelated", "e-unrelated", NULL, 0U) ==
+          DAGDDS_GRAPH_OK);
+    CHECK(dagdds_graph_add_node(
+              graph, DAGDDS_NODE_ROOT_GRANT,
+              "target", "e-target", NULL, 0U) ==
+          DAGDDS_GRAPH_OK);
+    CHECK(dagdds_graph_validate(graph) == DAGDDS_GRAPH_OK);
+    CHECK(dagdds_graph_evaluate_validated(
+              graph, "target", &result) == DAGDDS_GRAPH_OK);
+    CHECK(result.support_count == 1U);
+    CHECK(support_equals(&result.supports[0], expected, 1U));
+
+    free(graph);
+    graph = new_graph();
+    CHECK(graph != NULL);
+    {
+        const char *missing[] = {"absent"};
+        CHECK(dagdds_graph_add_node(
+                  graph, DAGDDS_NODE_ROOT_GRANT,
+                  "target", "e-target", NULL, 0U) ==
+              DAGDDS_GRAPH_OK);
+        CHECK(dagdds_graph_add_node(
+                  graph, DAGDDS_NODE_OR,
+                  "invalid-unrelated", NULL, missing, 1U) ==
+              DAGDDS_GRAPH_OK);
+        CHECK(dagdds_graph_validate(graph) ==
+              DAGDDS_GRAPH_MISSING_PREDECESSOR);
+    }
+
+    free(graph);
+    return true;
+}
+
 typedef bool (*test_function_t)(void);
 
 typedef struct {
@@ -343,7 +385,9 @@ int main(void)
         {"duplicate identifiers", test_duplicate_identifiers},
         {"invalid node and missing target",
          test_invalid_nodes_and_missing_target},
-        {"node limit failure", test_node_limit_failure}
+        {"node limit failure", test_node_limit_failure},
+        {"validation and target evaluation separation",
+         test_validation_evaluation_separation}
     };
     const size_t test_count = sizeof(tests) / sizeof(tests[0]);
     size_t index;

@@ -68,6 +68,15 @@ dagdds_graph_status_t dagdds_graph_evaluate(
     const char *target_node_id,
     dagdds_support_family_t *result);
 
+dagdds_graph_status_t dagdds_graph_validate(
+    const dagdds_graph_t *graph);
+
+/* The caller must first obtain DAGDDS_GRAPH_OK from dagdds_graph_validate. */
+dagdds_graph_status_t dagdds_graph_evaluate_validated(
+    const dagdds_graph_t *graph,
+    const char *target_node_id,
+    dagdds_support_family_t *result);
+
 dagdds_graph_status_t dagdds_support_family_is_active(
     const dagdds_support_family_t *family,
     const char *const revoked_edge_ids[],

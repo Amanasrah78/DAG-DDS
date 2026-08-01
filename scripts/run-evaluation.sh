@@ -36,6 +36,9 @@ done
 ssh dagdds-security "'$remote_root/build/dagdds_evaluation_graph_benchmark' '$graph_repetitions'" \
   >"$output_dir/raw/graph.csv"
 
+ssh dagdds-security "'$remote_root/build/dagdds_evaluation_graph_benchmark' availability" \
+  >"$output_dir/raw/availability.csv"
+
 ssh dagdds-security "'$remote_root/build/dagdds_evaluation_permit_benchmark' /etc/dagdds/security/permit/permit-signer-cert.pem /etc/dagdds/security/permit/permit-signer-key.pem /etc/dagdds/security/permit/manifest-ca-cert.pem '$repetitions'" \
   >"$output_dir/raw/permit.csv"
 
