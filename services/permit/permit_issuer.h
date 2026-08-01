@@ -29,6 +29,11 @@ typedef struct {
     const char *provenance_digest;
     int64_t issued_at;
     int64_t expires_at;
+    const char *participant_fingerprint;
+    const char *resource_digest;
+    const char *audience;
+    uint32_t domain_id;
+    const char *partition;
 } dagdds_permit_claims_t;
 
 typedef struct {

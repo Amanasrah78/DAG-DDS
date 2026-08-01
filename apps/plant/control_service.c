@@ -10,6 +10,7 @@
 
 #include "dagdds_types.h"
 #include "manifest_profile.h"
+#include "capability_policy.h"
 #include "permit_verifier.h"
 #include "replay_store.h"
 #include "revocation_store.h"
@@ -28,6 +29,14 @@
     "/var/lib/dagdds/revocation/plant.state"
 #define DAGDDS_REPLAY_STATE_DEFAULT \
     "/var/lib/dagdds/replay/consumed-permits.state"
+#define DAGDDS_CAPABILITY_STATE_DEFAULT \
+    "/var/lib/dagdds/capabilities/active.state"
+#define DAGDDS_VENDOR_FINGERPRINT \
+    "4fbc88a643b60a24a7bf865013f680cba7d2c889c7059ef73c6445920d44cf0e"
+#define DAGDDS_PLANT_FINGERPRINT \
+    "2f775213894a6ee0279bceab1436c5462759697446bd7924f7137d489cc9f7d1"
+#define DAGDDS_CONTROL_RESOURCE_DIGEST \
+    "5e1c151a15d200a6bb1c2a8adf4f08ec6e528d7acd13fa42f04b88a64515165d"
 
 static const char *state_path(const char *environment_name,
                               const char *default_path)
@@ -37,6 +46,54 @@ static const char *state_path(const char *environment_name,
 }
 
 static volatile sig_atomic_t keep_running = 1;
+
+static bool install_control_capability(uint64_t graph_epoch,
+                                       int64_t expires_at)
+{
+    dagdds_capability_policy_t policy = {0};
+    static const struct {
+        const char *subject;
+        const char *fingerprint;
+        const char *direction;
+        const char *topic;
+    } resources[] = {
+        {"dagdds-vendor", DAGDDS_VENDOR_FINGERPRINT,
+         "publish", DAGDDS_COMMAND_TOPIC},
+        {"dagdds-plant", DAGDDS_PLANT_FINGERPRINT,
+         "subscribe", DAGDDS_COMMAND_TOPIC},
+        {"dagdds-plant", DAGDDS_PLANT_FINGERPRINT,
+         "publish", DAGDDS_ACK_TOPIC},
+        {"dagdds-vendor", DAGDDS_VENDOR_FINGERPRINT,
+         "subscribe", DAGDDS_ACK_TOPIC}
+    };
+    size_t index;
+    policy.graph_epoch = graph_epoch;
+    policy.entry_count = sizeof(resources) / sizeof(resources[0]);
+    for (index = 0U; index < policy.entry_count; ++index) {
+        dagdds_capability_entry_t *entry = &policy.entries[index];
+        (void)snprintf(entry->subject, sizeof(entry->subject), "%s",
+                       resources[index].subject);
+        (void)snprintf(entry->participant_fingerprint,
+                       sizeof(entry->participant_fingerprint), "%s",
+                       resources[index].fingerprint);
+        entry->domain_id = DAGDDS_DOMAIN_ID;
+        (void)snprintf(entry->partition, sizeof(entry->partition), "%s",
+                       DAGDDS_PARTITION);
+        (void)snprintf(entry->direction, sizeof(entry->direction), "%s",
+                       resources[index].direction);
+        (void)snprintf(entry->topic, sizeof(entry->topic), "%s",
+                       resources[index].topic);
+        (void)snprintf(entry->resource_digest,
+                       sizeof(entry->resource_digest), "%s",
+                       DAGDDS_CONTROL_RESOURCE_DIGEST);
+        entry->graph_epoch = graph_epoch;
+        entry->expires_at = expires_at;
+    }
+    return dagdds_capability_policy_save_atomic(
+        state_path("DAGDDS_CAPABILITY_STATE",
+                   DAGDDS_CAPABILITY_STATE_DEFAULT),
+        &policy);
+}
 
 static void handle_signal(int signal_number)
 {
@@ -259,21 +316,30 @@ int main(int argc, char **argv)
                         break;
                     }
                     const dagdds_permit_expectation_t expected = {
-                        decision.permit_id,
-                        authorization_request.request_id,
-                        command.asset_id,
-                        "dagdds-vendor",
-                        command.operation,
-                        DAGDDS_MANIFEST_EXPECTED_DIGEST,
-                        revocation_state.graph_epoch,
-                        decision.provenance_digest,
-                        (int64_t)time(NULL)
+                        .permit_id = decision.permit_id,
+                        .request_id = authorization_request.request_id,
+                        .asset_id = command.asset_id,
+                        .subject = "dagdds-vendor",
+                        .operation = command.operation,
+                        .manifest_digest = DAGDDS_MANIFEST_EXPECTED_DIGEST,
+                        .graph_epoch = revocation_state.graph_epoch,
+                        .provenance_digest = decision.provenance_digest,
+                        .current_time = (int64_t)time(NULL),
+                        .participant_fingerprint =
+                            DAGDDS_VENDOR_FINGERPRINT,
+                        .resource_digest =
+                            DAGDDS_CONTROL_RESOURCE_DIGEST,
+                        .audience = "dagdds-plant",
+                        .domain_id = 0U,
+                        .partition = DAGDDS_PARTITION
                     };
-                    verify_status = dagdds_permit_verify_base64(
+                    int64_t verified_expires_at = 0;
+                    verify_status = dagdds_permit_verify_base64_ex(
                         decision.permit_cms_base64,
                         DAGDDS_PERMIT_CA,
                         DAGDDS_PERMIT_SIGNER,
-                        &expected);
+                        &expected,
+                        &verified_expires_at);
                     permit_valid =
                         verify_status == DAGDDS_PERMIT_VERIFY_OK;
                     snprintf(permit_reason, sizeof(permit_reason), "%s",
@@ -290,9 +356,23 @@ int main(int argc, char **argv)
                                 &consumed);
                         permit_valid = replay_status == DAGDDS_REPLAY_OK &&
                                        consumed;
-                        snprintf(permit_reason, sizeof(permit_reason), "%s",
-                                 permit_valid ? "signed permit validated" :
-                                 dagdds_replay_status_string(replay_status));
+                        if (!permit_valid) {
+                            snprintf(permit_reason,
+                                     sizeof(permit_reason), "%s",
+                                     dagdds_replay_status_string(
+                                         replay_status));
+                        } else if (!install_control_capability(
+                                       revocation_state.graph_epoch,
+                                       verified_expires_at)) {
+                            permit_valid = false;
+                            snprintf(permit_reason,
+                                     sizeof(permit_reason), "%s",
+                                     "capability installation failed");
+                        } else {
+                            snprintf(
+                                permit_reason, sizeof(permit_reason), "%s",
+                                "signed permit validated and installed");
+                        }
                     }
                 }
                 break;

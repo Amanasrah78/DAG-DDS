@@ -25,6 +25,11 @@ typedef struct {
     uint64_t graph_epoch;
     const char *provenance_digest;
     int64_t current_time;
+    const char *participant_fingerprint;
+    const char *resource_digest;
+    const char *audience;
+    uint32_t domain_id;
+    const char *partition;
 } dagdds_permit_expectation_t;
 
 dagdds_permit_verify_status_t dagdds_permit_verify_base64(
@@ -32,6 +37,13 @@ dagdds_permit_verify_status_t dagdds_permit_verify_base64(
     const char *manifest_ca_path,
     const char *expected_signer_path,
     const dagdds_permit_expectation_t *expected);
+
+dagdds_permit_verify_status_t dagdds_permit_verify_base64_ex(
+    const char *cms_base64,
+    const char *manifest_ca_path,
+    const char *expected_signer_path,
+    const dagdds_permit_expectation_t *expected,
+    int64_t *verified_expires_at);
 
 const char *dagdds_permit_verify_status_string(
     dagdds_permit_verify_status_t status);

@@ -1,0 +1,15 @@
+DAGDDS-SIGNED-GRANT-BUNDLE-V1
+graph_epoch=1
+validity|1785369600|1816905600
+node|owner-root|root|grant-owner-root
+node|operator-delegation|sequential|grant-owner-operator|owner-root
+node|operator-diagnostic|sequential|grant-operator-diagnose|operator-delegation
+node|maintenance-delegation|sequential|grant-owner-maintenance|owner-root
+node|maintenance-diagnostic|sequential|grant-maintenance-diagnose|maintenance-delegation
+node|diagnostic-target|or||operator-diagnostic|maintenance-diagnostic
+node|owner-control|sequential|grant-owner-control|owner-root
+node|vendor-root|root|grant-vendor-root
+node|vendor-control|sequential|grant-vendor-control|vendor-root
+node|control-target|and||owner-control|vendor-control
+binding|compressor-7|dagdds-plant|diagnose|diagnostic-target
+binding|compressor-7|dagdds-vendor|set-speed|control-target

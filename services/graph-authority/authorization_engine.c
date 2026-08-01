@@ -6,11 +6,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define DAGDDS_ASSET_ID "compressor-7"
-#define DAGDDS_DIAGNOSTIC_SUBJECT "dagdds-plant"
-#define DAGDDS_CONTROL_SUBJECT "dagdds-vendor"
-#define DAGDDS_DIAGNOSTIC_OPERATION "diagnose"
-#define DAGDDS_CONTROL_OPERATION "set-speed"
+#ifndef DAGDDS_GRANT_BUNDLE_SOURCE
+#define DAGDDS_GRANT_BUNDLE_SOURCE "config/grants/grant-bundle.txt"
+#endif
 
 static int compare_string_pointers(const void *left,
                                    const void *right)
@@ -172,116 +170,30 @@ cleanup:
     return valid;
 }
 
-static dagdds_graph_status_t build_running_case_graph(
-    dagdds_graph_t *graph)
+static dagdds_grant_status_t load_reference_bundle(
+    dagdds_grant_bundle_t *bundle)
 {
-    dagdds_graph_status_t status;
-    const char *owner_parent[] = {"owner-root"};
-    const char *operator_parent[] = {"operator-delegation"};
-    const char *maintenance_parent[] = {"maintenance-delegation"};
-    const char *diagnostic_paths[] = {
-        "operator-diagnostic",
-        "maintenance-diagnostic"
-    };
-    const char *vendor_parent[] = {"vendor-root"};
-    const char *control_approvals[] = {
-        "owner-control",
-        "vendor-control"
-    };
-
-    status = dagdds_graph_add_node(
-        graph, DAGDDS_NODE_ROOT_GRANT,
-        "owner-root", "grant-owner-root", NULL, 0U);
-    if (status != DAGDDS_GRAPH_OK) {
-        return status;
-    }
-
-    status = dagdds_graph_add_node(
-        graph, DAGDDS_NODE_SEQUENTIAL_GRANT,
-        "operator-delegation", "grant-owner-operator",
-        owner_parent, 1U);
-    if (status != DAGDDS_GRAPH_OK) {
-        return status;
-    }
-
-    status = dagdds_graph_add_node(
-        graph, DAGDDS_NODE_SEQUENTIAL_GRANT,
-        "operator-diagnostic", "grant-operator-diagnose",
-        operator_parent, 1U);
-    if (status != DAGDDS_GRAPH_OK) {
-        return status;
-    }
-
-    status = dagdds_graph_add_node(
-        graph, DAGDDS_NODE_SEQUENTIAL_GRANT,
-        "maintenance-delegation", "grant-owner-maintenance",
-        owner_parent, 1U);
-    if (status != DAGDDS_GRAPH_OK) {
-        return status;
-    }
-
-    status = dagdds_graph_add_node(
-        graph, DAGDDS_NODE_SEQUENTIAL_GRANT,
-        "maintenance-diagnostic", "grant-maintenance-diagnose",
-        maintenance_parent, 1U);
-    if (status != DAGDDS_GRAPH_OK) {
-        return status;
-    }
-
-    status = dagdds_graph_add_node(
-        graph, DAGDDS_NODE_OR,
-        "diagnostic-target", NULL, diagnostic_paths, 2U);
-    if (status != DAGDDS_GRAPH_OK) {
-        return status;
-    }
-
-    status = dagdds_graph_add_node(
-        graph, DAGDDS_NODE_SEQUENTIAL_GRANT,
-        "owner-control", "grant-owner-control",
-        owner_parent, 1U);
-    if (status != DAGDDS_GRAPH_OK) {
-        return status;
-    }
-
-    status = dagdds_graph_add_node(
-        graph, DAGDDS_NODE_ROOT_GRANT,
-        "vendor-root", "grant-vendor-root", NULL, 0U);
-    if (status != DAGDDS_GRAPH_OK) {
-        return status;
-    }
-
-    status = dagdds_graph_add_node(
-        graph, DAGDDS_NODE_SEQUENTIAL_GRANT,
-        "vendor-control", "grant-vendor-control",
-        vendor_parent, 1U);
-    if (status != DAGDDS_GRAPH_OK) {
-        return status;
-    }
-
-    return dagdds_graph_add_node(
-        graph, DAGDDS_NODE_AND,
-        "control-target", NULL, control_approvals, 2U);
-}
-
-static const char *resolve_target(const char *asset_id,
-                                  const char *subject,
-                                  const char *operation)
-{
-    if (strcmp(asset_id, DAGDDS_ASSET_ID) != 0) {
-        return NULL;
-    }
-
-    if (strcmp(subject, DAGDDS_DIAGNOSTIC_SUBJECT) == 0 &&
-        strcmp(operation, DAGDDS_DIAGNOSTIC_OPERATION) == 0) {
-        return "diagnostic-target";
-    }
-
-    if (strcmp(subject, DAGDDS_CONTROL_SUBJECT) == 0 &&
-        strcmp(operation, DAGDDS_CONTROL_OPERATION) == 0) {
-        return "control-target";
-    }
-
-    return NULL;
+    FILE *input = fopen(DAGDDS_GRANT_BUNDLE_SOURCE, "rb");
+    char *payload = NULL;
+    long length;
+    dagdds_grant_status_t status = DAGDDS_GRANT_IO_ERROR;
+    if (input == NULL) return status;
+    if (fseek(input, 0L, SEEK_END) != 0 ||
+        (length = ftell(input)) <= 0L ||
+        fseek(input, 0L, SEEK_SET) != 0) goto cleanup;
+    payload = malloc((size_t)length);
+    if (payload == NULL ||
+        fread(payload, 1U, (size_t)length, input) != (size_t)length)
+        goto cleanup;
+    /* The reference entry point exists for deterministic unit tests. The
+       Security service uses dagdds_grant_bundle_verify_file and never this
+       unsigned loader. */
+    status = dagdds_grant_bundle_parse(
+        payload, (size_t)length, INT64_C(1785456000), bundle);
+cleanup:
+    free(payload);
+    fclose(input);
+    return status;
 }
 
 dagdds_authorization_status_t dagdds_authorization_evaluate(
@@ -306,10 +218,30 @@ dagdds_authorization_status_t dagdds_authorization_evaluate_at_epoch(
     uint64_t graph_epoch,
     dagdds_authorization_evaluation_t *result)
 {
-    dagdds_graph_t *graph;
+    dagdds_grant_bundle_t *bundle = calloc(1U, sizeof(*bundle));
+    dagdds_authorization_status_t status;
+    if (bundle == NULL) return DAGDDS_AUTHORIZATION_GRAPH_ERROR;
+    if (load_reference_bundle(bundle) != DAGDDS_GRANT_OK) {
+        free(bundle);
+        if (result != NULL) memset(result, 0, sizeof(*result));
+        return DAGDDS_AUTHORIZATION_GRAPH_ERROR;
+    }
+    status = dagdds_authorization_evaluate_bundle(
+        bundle, asset_id, subject, operation, revoked_edge_ids,
+        revoked_edge_count, graph_epoch, result);
+    free(bundle);
+    return status;
+}
+
+dagdds_authorization_status_t dagdds_authorization_evaluate_bundle(
+    const dagdds_grant_bundle_t *bundle,
+    const char *asset_id, const char *subject, const char *operation,
+    const char *const revoked_edge_ids[], size_t revoked_edge_count,
+    uint64_t graph_epoch, dagdds_authorization_evaluation_t *result)
+{
     dagdds_support_family_t *supports;
     dagdds_graph_status_t graph_status;
-    const char *target;
+    const dagdds_grant_binding_t *binding;
     bool active = false;
 
     if (result != NULL) {
@@ -320,34 +252,25 @@ dagdds_authorization_status_t dagdds_authorization_evaluate_at_epoch(
     if (asset_id == NULL || asset_id[0] == '\0' ||
         subject == NULL || subject[0] == '\0' ||
         operation == NULL || operation[0] == '\0' ||
-        result == NULL || graph_epoch == 0U ||
+        result == NULL || bundle == NULL || graph_epoch == 0U ||
         (revoked_edge_count > 0U && revoked_edge_ids == NULL)) {
         return DAGDDS_AUTHORIZATION_INVALID_ARGUMENT;
     }
 
-    target = resolve_target(asset_id, subject, operation);
-
-    if (target == NULL) {
+    binding = dagdds_grant_bundle_resolve(
+        bundle, asset_id, subject, operation);
+    if (binding == NULL) {
         return DAGDDS_AUTHORIZATION_UNSUPPORTED_REQUEST;
     }
 
-    graph = calloc(1U, sizeof(*graph));
     supports = calloc(1U, sizeof(*supports));
-
-    if (graph == NULL || supports == NULL) {
-        free(graph);
+    if (supports == NULL) {
         free(supports);
         result->graph_status = DAGDDS_GRAPH_LIMIT_EXCEEDED;
         return DAGDDS_AUTHORIZATION_GRAPH_ERROR;
     }
-
-    dagdds_graph_init(graph);
-    graph_status = build_running_case_graph(graph);
-
-    if (graph_status == DAGDDS_GRAPH_OK) {
-        graph_status =
-            dagdds_graph_evaluate(graph, target, supports);
-    }
+    graph_status = dagdds_graph_evaluate(
+        &bundle->graph, binding->target_node, supports);
 
     if (graph_status == DAGDDS_GRAPH_OK) {
         result->minimal_support_count = supports->support_count;
@@ -357,37 +280,41 @@ dagdds_authorization_status_t dagdds_authorization_evaluate_at_epoch(
             revoked_edge_count,
             &active);
     }
-
-    if (graph_status == DAGDDS_GRAPH_OK &&
-        !compute_provenance_digest(
-            asset_id,
-            subject,
-            operation,
-            supports,
-            revoked_edge_ids,
-            revoked_edge_count,
-            graph_epoch,
-            active,
-            result->provenance_digest)) {
+    if (graph_status != DAGDDS_GRAPH_OK) {
         result->graph_status = graph_status;
         free(supports);
-        free(graph);
-        return DAGDDS_AUTHORIZATION_PROVENANCE_ERROR;
-    }
-
-    result->graph_status = graph_status;
-
-    if (graph_status == DAGDDS_GRAPH_OK) {
-        result->graph_supported = active;
-    }
-
-    free(supports);
-    free(graph);
-
-    if (graph_status != DAGDDS_GRAPH_OK) {
         return DAGDDS_AUTHORIZATION_GRAPH_ERROR;
     }
+    dagdds_authorization_status_t status =
+        dagdds_authorization_result_from_supports(
+            asset_id, subject, operation, supports,
+            revoked_edge_ids, revoked_edge_count, graph_epoch,
+            active, result);
+    free(supports);
+    return status;
+}
 
+dagdds_authorization_status_t dagdds_authorization_result_from_supports(
+    const char *asset_id, const char *subject, const char *operation,
+    const dagdds_support_family_t *supports,
+    const char *const revoked_edge_ids[], size_t revoked_edge_count,
+    uint64_t graph_epoch, bool active,
+    dagdds_authorization_evaluation_t *result)
+{
+    if (asset_id == NULL || subject == NULL || operation == NULL ||
+        supports == NULL || result == NULL || graph_epoch == 0U ||
+        (revoked_edge_count > 0U && revoked_edge_ids == NULL))
+        return DAGDDS_AUTHORIZATION_INVALID_ARGUMENT;
+    memset(result, 0, sizeof(*result));
+    result->graph_epoch = graph_epoch;
+    result->graph_status = DAGDDS_GRAPH_OK;
+    result->graph_supported = active;
+    result->minimal_support_count = supports->support_count;
+    if (!compute_provenance_digest(
+            asset_id, subject, operation, supports, revoked_edge_ids,
+            revoked_edge_count, graph_epoch, active,
+            result->provenance_digest))
+        return DAGDDS_AUTHORIZATION_PROVENANCE_ERROR;
     return DAGDDS_AUTHORIZATION_OK;
 }
 

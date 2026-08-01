@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: "If you use DAG-DDS in research, please cite this software and the associated manuscript."
+title: "DAG-DDS: Revocation-Precise Delegation-Graph Authorization for DDS-Based Industrial Digital Twins"
+type: software
+version: 0.1.0
+authors:
+  - family-names: Manasrah
+    given-names: Ahmed
+    affiliation: "Department of Computer Science, Yarmouk University, Irbid, Jordan"
+  - family-names: Khdour
+    given-names: Thair
+    affiliation: "Higher Colleges of Technology, United Arab Emirates"
+  - family-names: Alsboui
+    given-names: Tariq
+    affiliation: "Department of Computer Science, Edge Hill University, Ormskirk, United Kingdom"
+repository-code: "https://github.com/Amanasrah78/DAG-DDS"
+url: "https://github.com/Amanasrah78/DAG-DDS"
+keywords:
+  - Data Distribution Service
+  - Industrial Digital Twin
+  - delegated authorization
+  - authorization provenance
+  - revocation
+  - access control
+abstract: >-
+  DAG-DDS is a research prototype for revocation-precise authorization over
+  signed acyclic AND-OR delegation graphs, with manifest-bound permits and
+  enforcement in cross-domain Cyclone DDS communication.

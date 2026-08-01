@@ -48,6 +48,17 @@ dagdds_permit_verify_status_t dagdds_permit_verify_base64(
     const char *expected_signer_path,
     const dagdds_permit_expectation_t *expected)
 {
+    return dagdds_permit_verify_base64_ex(
+        cms_base64, manifest_ca_path, expected_signer_path,
+        expected, NULL);
+}
+
+dagdds_permit_verify_status_t dagdds_permit_verify_base64_ex(
+    const char *cms_base64, const char *manifest_ca_path,
+    const char *expected_signer_path,
+    const dagdds_permit_expectation_t *expected,
+    int64_t *verified_expires_at)
+{
     unsigned char *der = NULL;
     size_t encoded_length;
     int decoded_length;
@@ -61,18 +72,26 @@ dagdds_permit_verify_status_t dagdds_permit_verify_base64(
     char *payload_text = NULL;
     char request_id[65], asset_id[65], subject[129], operation[129];
     char manifest_digest[65], provenance_digest[65], payload_digest[65];
+    char participant_fingerprint[65], resource_digest[65];
+    char audience[129], partition[129];
+    unsigned int domain_id;
     unsigned long long graph_epoch;
     long long issued_at, expires_at;
     int consumed = 0;
     dagdds_permit_verify_status_t status =
         DAGDDS_PERMIT_VERIFY_SIGNATURE_ERROR;
 
+    if (verified_expires_at != NULL) *verified_expires_at = 0;
+
     if (cms_base64 == NULL || manifest_ca_path == NULL ||
         expected_signer_path == NULL || expected == NULL ||
         expected->permit_id == NULL || expected->request_id == NULL ||
         expected->asset_id == NULL || expected->subject == NULL ||
         expected->operation == NULL || expected->manifest_digest == NULL ||
-        expected->provenance_digest == NULL || expected->current_time < 0)
+        expected->provenance_digest == NULL || expected->current_time < 0 ||
+        expected->participant_fingerprint == NULL ||
+        expected->resource_digest == NULL || expected->audience == NULL ||
+        expected->partition == NULL)
         return DAGDDS_PERMIT_VERIFY_INVALID_ARGUMENT;
 
     encoded_length = strlen(cms_base64);
@@ -131,10 +150,16 @@ dagdds_permit_verify_status_t dagdds_permit_verify_base64(
           "\"subject\":\"%128[^\"]\",\"operation\":\"%128[^\"]\","
           "\"manifest_digest\":\"%64[^\"]\",\"graph_epoch\":%llu,"
           "\"provenance_digest\":\"%64[^\"]\",\"issued_at\":%lld,"
-          "\"expires_at\":%lld}\n%n",
+          "\"expires_at\":%lld,"
+          "\"participant_fingerprint\":\"%64[^\"]\","
+          "\"resource_digest\":\"%64[^\"]\","
+          "\"audience\":\"%128[^\"]\",\"domain_id\":%u,"
+          "\"partition\":\"%128[^\"]\"}\n%n",
           request_id, asset_id, subject, operation, manifest_digest,
           &graph_epoch, provenance_digest, &issued_at, &expires_at,
-          &consumed) != 9 || consumed != (int)payload->length) {
+          participant_fingerprint, resource_digest, audience, &domain_id,
+          partition, &consumed) != 14 ||
+        consumed != (int)payload->length) {
         status = DAGDDS_PERMIT_VERIFY_PAYLOAD_ERROR;
         goto cleanup;
     }
@@ -145,7 +170,13 @@ dagdds_permit_verify_status_t dagdds_permit_verify_base64(
         strcmp(operation, expected->operation) != 0 ||
         strcmp(manifest_digest, expected->manifest_digest) != 0 ||
         graph_epoch != expected->graph_epoch ||
-        strcmp(provenance_digest, expected->provenance_digest) != 0) {
+        strcmp(provenance_digest, expected->provenance_digest) != 0 ||
+        strcmp(participant_fingerprint,
+               expected->participant_fingerprint) != 0 ||
+        strcmp(resource_digest, expected->resource_digest) != 0 ||
+        strcmp(audience, expected->audience) != 0 ||
+        domain_id != expected->domain_id ||
+        strcmp(partition, expected->partition) != 0) {
         status = DAGDDS_PERMIT_VERIFY_BINDING_ERROR;
         goto cleanup;
     }
@@ -155,6 +186,8 @@ dagdds_permit_verify_status_t dagdds_permit_verify_base64(
         goto cleanup;
     }
     status = DAGDDS_PERMIT_VERIFY_OK;
+    if (verified_expires_at != NULL)
+        *verified_expires_at = (int64_t)expires_at;
 
 cleanup:
     sk_X509_free(signers);

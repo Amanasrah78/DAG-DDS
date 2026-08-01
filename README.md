@@ -56,4 +56,27 @@ Permit issuance changes the authorization decision to `allowed=true` only after 
 
 Security and Plant now maintain persistent, fail-closed revocation state with monotonic graph epochs. Plant also maintains a synchronized consumed-permit ledger and rejects reuse of either a permit or request identifier after restart. Cross-VM tests demonstrate fresh-permit acceptance, replay rejection, epoch-2 revocation propagation, and denial of control after revoking the Vendor control edge.
 
-The next implementation phase adds exact command-payload binding, authenticated state replication and rollback protection, and custom DDS AccessControl enforcement.
+The authorization service now consumes an exact-signer-verified CMS grant
+bundle rather than constructing the running-case graph internally. It derives
+an edge-to-authorization reverse dependency index for incremental revocation
+processing. Signed permits additionally bind the participant certificate
+fingerprint, exact DDS resource-set digest, audience, domain, and partition.
+A Cyclone DDS AccessControl wrapper retains standard governance and permissions
+checks and adds fail-closed capability-state admission for protected endpoints.
+Plant installs this state atomically only after permit verification and replay
+consumption. Remote admission is bound to the participant certificate observed
+in the authenticated DDS handshake, not to a caller-supplied subject string.
+The Security service retains its verified graph and reverse dependency index;
+a live epoch-2 revocation recomputes only the affected control binding.
+
+The experimental evaluation harness now measures incremental versus full graph
+recomputation, permit processing, endpoint admission, DDS round-trip latency,
+resource consumption, and revocation convergence. The fixed protocol and claim
+boundary are documented in `docs/evaluation-protocol.md`.
+
+## Citation and authorship
+
+Use `CITATION.cff` when citing the software. Academic authors and affiliations
+are recorded in `AUTHORS.md`; software-contribution metadata is recorded in
+`CONTRIBUTORS.md` and the Git history. ORCID identifiers remain intentionally
+unset until confirmed by each author.

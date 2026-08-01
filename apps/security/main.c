@@ -10,6 +10,8 @@
 
 #include "dagdds_types.h"
 #include "authorization_engine.h"
+#include "authorization_runtime.h"
+#include "grant_bundle.h"
 #include "manifest_verifier.h"
 #include "permit_issuer.h"
 #include "revocation_store.h"
@@ -35,12 +37,23 @@
 #define DAGDDS_PERMIT_LIFETIME_SECONDS INT64_C(300)
 #define DAGDDS_REVOCATION_STATE_DEFAULT \
     "/var/lib/dagdds/revocation/security.state"
+#define DAGDDS_SIGNED_GRANT_BUNDLE \
+    "/etc/dagdds/security/grants/grant-bundle.p7s"
+#define DAGDDS_GRANT_CA DAGDDS_MANIFEST_CA
+#define DAGDDS_GRANT_SIGNER DAGDDS_PERMIT_SIGNER
 
 static const char *revocation_state_path(void)
 {
     const char *path = getenv("DAGDDS_REVOCATION_STATE");
     return path != NULL && path[0] != '\0'
                ? path : DAGDDS_REVOCATION_STATE_DEFAULT;
+}
+
+static const char *signed_grant_bundle_path(void)
+{
+    const char *path = getenv("DAGDDS_SIGNED_GRANT_BUNDLE");
+    return path != NULL && path[0] != '\0'
+               ? path : DAGDDS_SIGNED_GRANT_BUNDLE;
 }
 
 static volatile sig_atomic_t keep_running = 1;
@@ -160,6 +173,56 @@ int main(int argc, char **argv)
             "dds_create_writer(AuthorizationDecision)", decision_writer);
     }
 
+    dagdds_grant_bundle_t *grant_bundle =
+        calloc(1U, sizeof(*grant_bundle));
+    dagdds_authorization_runtime_t *authorization_runtime = NULL;
+    dagdds_revocation_state_t startup_revocations = {0};
+    const char *startup_revoked_edges[DAGDDS_REVOCATION_MAX_ENTRIES];
+    const time_t startup_time = time(NULL);
+    dagdds_grant_status_t grant_status = DAGDDS_GRANT_INVALID_ARGUMENT;
+    dagdds_revocation_status_t startup_revocation_status =
+        dagdds_revocation_load(
+            revocation_state_path(), &startup_revocations);
+    size_t startup_index;
+
+    for (startup_index = 0U;
+         startup_index < startup_revocations.entry_count;
+         ++startup_index)
+        startup_revoked_edges[startup_index] =
+            startup_revocations.entries[startup_index].edge_id;
+
+    if (grant_bundle != NULL && startup_time >= 0)
+        grant_status = dagdds_grant_bundle_verify_file(
+            signed_grant_bundle_path(),
+            DAGDDS_GRANT_CA,
+            DAGDDS_GRANT_SIGNER,
+            (int64_t)startup_time,
+            grant_bundle);
+
+    dagdds_authorization_status_t runtime_status =
+        DAGDDS_AUTHORIZATION_GRAPH_ERROR;
+    if (startup_revocation_status == DAGDDS_REVOCATION_OK &&
+        grant_status == DAGDDS_GRANT_OK && grant_bundle->verified)
+        runtime_status = dagdds_authorization_runtime_create(
+            grant_bundle,
+            startup_revoked_edges,
+            startup_revocations.entry_count,
+            startup_revocations.graph_epoch,
+            &authorization_runtime);
+
+    if (runtime_status != DAGDDS_AUTHORIZATION_OK) {
+        fprintf(stderr,
+                "SECURITY_ERROR: authorization runtime initialization "
+                "failed: grant=%s revocation=%s runtime=%s\n",
+                dagdds_grant_status_string(grant_status),
+                dagdds_revocation_status_string(
+                    startup_revocation_status),
+                dagdds_authorization_status_string(runtime_status));
+        free(grant_bundle);
+        dds_delete(participant);
+        return EXIT_FAILURE;
+    }
+
     uint64_t processed = 0;
 
     while (keep_running &&
@@ -196,12 +259,22 @@ int main(int argc, char **argv)
                 revocations.entries[revoked_index].edge_id;
         dagdds_authorization_status_t authorization_status =
             DAGDDS_AUTHORIZATION_GRAPH_ERROR;
-        if (revocation_status == DAGDDS_REVOCATION_OK) {
-            authorization_status = dagdds_authorization_evaluate_at_epoch(
-                request.asset_id, request.subject, request.operation,
-                revoked_edges, revocations.entry_count,
-                revocations.graph_epoch, &authorization);
-        }
+        size_t recomputed_bindings = 0U;
+        const time_t current_time = time(NULL);
+        if (revocation_status == DAGDDS_REVOCATION_OK)
+            authorization_status = dagdds_authorization_runtime_update(
+                authorization_runtime,
+                revoked_edges,
+                revocations.entry_count,
+                revocations.graph_epoch,
+                &recomputed_bindings);
+        if (authorization_status == DAGDDS_AUTHORIZATION_OK)
+            authorization_status = dagdds_authorization_runtime_evaluate(
+                authorization_runtime,
+                request.asset_id,
+                request.subject,
+                request.operation,
+                &authorization);
         const bool graph_supported =
             authorization_status == DAGDDS_AUTHORIZATION_OK &&
             authorization.graph_supported;
@@ -209,8 +282,6 @@ int main(int argc, char **argv)
         dagdds_manifest_result_t manifest = {0};
         dagdds_manifest_status_t manifest_status =
             DAGDDS_MANIFEST_INVALID_ARGUMENT;
-
-        const time_t current_time = time(NULL);
 
         if (authorization_status == DAGDDS_AUTHORIZATION_OK &&
             current_time >= 0) {
@@ -237,17 +308,32 @@ int main(int argc, char **argv)
             DAGDDS_PERMIT_INVALID_ARGUMENT;
 
         if (authorization_ready && current_time >= 0) {
+            const bool control_request =
+                strcmp(request.subject, "dagdds-vendor") == 0 &&
+                strcmp(request.operation, "set-speed") == 0;
             const dagdds_permit_claims_t claims = {
-                request.request_id,
-                request.asset_id,
-                request.subject,
-                request.operation,
-                request.manifest_digest,
-                authorization.graph_epoch,
-                authorization.provenance_digest,
-                (int64_t)current_time,
-                (int64_t)current_time +
-                    DAGDDS_PERMIT_LIFETIME_SECONDS
+                .request_id = request.request_id,
+                .asset_id = request.asset_id,
+                .subject = request.subject,
+                .operation = request.operation,
+                .manifest_digest = request.manifest_digest,
+                .graph_epoch = authorization.graph_epoch,
+                .provenance_digest = authorization.provenance_digest,
+                .issued_at = (int64_t)current_time,
+                .expires_at = (int64_t)current_time +
+                    DAGDDS_PERMIT_LIFETIME_SECONDS,
+                .participant_fingerprint =
+                    control_request
+                      ? "4fbc88a643b60a24a7bf865013f680cba7d2c889c7059ef73c6445920d44cf0e"
+                      : "2f775213894a6ee0279bceab1436c5462759697446bd7924f7137d489cc9f7d1",
+                .resource_digest =
+                    control_request
+                      ? "5e1c151a15d200a6bb1c2a8adf4f08ec6e528d7acd13fa42f04b88a64515165d"
+                      : "4af35b977e9b1b6af563c510604523108990a9884df4c0268c8dbfbc4b443fd9",
+                .audience = control_request
+                      ? "dagdds-plant" : "dagdds-security",
+                .domain_id = 0U,
+                .partition = "dagdds.asset.compressor-7"
             };
 
             permit_status = dagdds_permit_issue(
@@ -299,7 +385,9 @@ int main(int argc, char **argv)
         }
 
         printf("SECURITY_DECISION: asset=%s request=%s "
-               "status=%s revocation_status=%s revoked_edges=%zu "
+               "status=%s grant_status=%s "
+               "revocation_status=%s revoked_edges=%zu "
+               "recomputed_bindings=%zu "
                "graph_supported=%s supports=%zu "
                "manifest_status=%s manifest_verified=%s "
                "authorization_ready=%s permit_status=%s "
@@ -309,8 +397,10 @@ int main(int argc, char **argv)
                decision.request_id,
                dagdds_authorization_status_string(
                    authorization_status),
+               dagdds_grant_status_string(grant_status),
                dagdds_revocation_status_string(revocation_status),
                revocations.entry_count,
+               recomputed_bindings,
                graph_supported ? "true" : "false",
                authorization.minimal_support_count,
                dagdds_manifest_status_string(manifest_status),
@@ -323,6 +413,8 @@ int main(int argc, char **argv)
         fflush(stdout);
     }
 
+    dagdds_authorization_runtime_free(authorization_runtime);
+    free(grant_bundle);
     dds_delete(participant);
     return EXIT_SUCCESS;
 }
