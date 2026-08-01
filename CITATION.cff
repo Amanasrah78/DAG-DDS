@@ -7,12 +7,6 @@ authors:
   - family-names: Manasrah
     given-names: Ahmed
     affiliation: "Department of Computer Science, Yarmouk University, Irbid, Jordan"
-  - family-names: Khdour
-    given-names: Thair
-    affiliation: "Higher Colleges of Technology, United Arab Emirates"
-  - family-names: Alsboui
-    given-names: Tariq
-    affiliation: "Department of Computer Science, Edge Hill University, Ormskirk, United Kingdom"
 repository-code: "https://github.com/Amanasrah78/DAG-DDS"
 url: "https://github.com/Amanasrah78/DAG-DDS"
 keywords:
