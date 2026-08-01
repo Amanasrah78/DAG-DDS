@@ -188,11 +188,14 @@ int main(void)
                 return EXIT_FAILURE;
             }
             printf("PLANT_REVOCATION_NOTICE: asset=%s revocation=%s "
-                   "grant=%s graph_epoch=%" PRIu64 "\n",
+                   "grant=%s graph_epoch=%" PRIu64
+                   " convergence_ns=%" PRIi64 "\n",
                    revocation.asset_id,
                    revocation.revocation_id,
                    revocation.revoked_grant_id,
-                   revocation.graph_epoch);
+                   revocation.graph_epoch,
+                   (int64_t)dds_time() -
+                   (int64_t)revocation.timestamp_ns);
 
             if (revocation.graph_epoch == 0) {
                 fprintf(stderr,

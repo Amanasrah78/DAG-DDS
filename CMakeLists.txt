@@ -145,6 +145,19 @@ add_test(
 )
 
 add_executable(
+  dagdds_evaluation_graph_benchmark
+  tools/evaluation_graph_benchmark.c
+)
+target_link_libraries(
+  dagdds_evaluation_graph_benchmark
+  PRIVATE dagdds_delegation_graph
+)
+target_compile_options(
+  dagdds_evaluation_graph_benchmark
+  PRIVATE -Wall -Wextra -Wpedantic
+)
+
+add_executable(
   dagdds_grant_bundle_test
   tests/grant_bundle_test.c
 )
@@ -282,6 +295,24 @@ if(DAGDDS_ENABLE_PERMIT_ISSUER_TESTS)
   )
 endif()
 
+add_executable(
+  dagdds_evaluation_permit_benchmark
+  tools/evaluation_permit_benchmark.c
+)
+target_link_libraries(
+  dagdds_evaluation_permit_benchmark
+  PRIVATE dagdds_permit_issuer dagdds_permit_verifier
+          dagdds_capability_policy
+)
+target_compile_options(
+  dagdds_evaluation_permit_benchmark
+  PRIVATE -Wall -Wextra -Wpedantic
+)
+target_compile_definitions(
+  dagdds_evaluation_permit_benchmark
+  PRIVATE _POSIX_C_SOURCE=200809L
+)
+
 idlc_generate(
   TARGET dagdds_types
   FILES schemas/dagdds_types.idl
@@ -298,6 +329,19 @@ target_link_libraries(
 )
 target_compile_options(
   dagdds_xtypes_identifiers
+  PRIVATE -Wall -Wextra -Wpedantic
+)
+
+add_executable(
+  dagdds_evaluation_dds_benchmark
+  tools/evaluation_dds_benchmark.c
+)
+target_link_libraries(
+  dagdds_evaluation_dds_benchmark
+  PRIVATE dagdds_types CycloneDDS::ddsc
+)
+target_compile_options(
+  dagdds_evaluation_dds_benchmark
   PRIVATE -Wall -Wextra -Wpedantic
 )
 
