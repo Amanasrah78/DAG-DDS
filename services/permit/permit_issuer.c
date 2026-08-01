@@ -327,6 +327,16 @@ dagdds_permit_status_t dagdds_permit_issue(
         goto cleanup;
     }
 
+    if (4U * (((size_t)cms_length + 2U) / 3U) + 1U >
+            sizeof(result->permit_cms_base64) ||
+        EVP_EncodeBlock(
+            (unsigned char *)result->permit_cms_base64,
+            cms_der,
+            cms_length) <= 0) {
+        status = DAGDDS_PERMIT_INTERNAL_ERROR;
+        goto cleanup;
+    }
+
     descriptor = open(
         temporary_path,
         O_WRONLY | O_CREAT | O_EXCL,

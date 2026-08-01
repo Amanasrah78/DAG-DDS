@@ -67,6 +67,9 @@ abort "ERROR: unexpected manifest format" unless
 abort "ERROR: unexpected manifest version" unless
   manifest.fetch("version") == 1
 
+abort "ERROR: unexpected manifest revision" unless
+  manifest.fetch("manifest_revision") == 2
+
 abort "ERROR: manifest is not default deny" unless
   manifest.fetch("default") == "DENY"
 

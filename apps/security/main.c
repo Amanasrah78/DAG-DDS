@@ -263,6 +263,11 @@ int main(int argc, char **argv)
                 sizeof(decision.provenance_digest),
                 "%s",
                 authorization.provenance_digest);
+            snprintf(
+                decision.permit_cms_base64,
+                sizeof(decision.permit_cms_base64),
+                "%s",
+                permit.permit_cms_base64);
         }
 
         dds_return_t result =

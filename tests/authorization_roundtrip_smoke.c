@@ -7,13 +7,12 @@
 #include <string.h>
 
 #include "dagdds_types.h"
+#include "manifest_profile.h"
 
 #define DAGDDS_DOMAIN_ID 0
 #define DAGDDS_PARTITION "dagdds.asset.compressor-7"
 #define DAGDDS_REQUEST_TOPIC "DAGDDS_AuthorizationRequest"
 #define DAGDDS_DECISION_TOPIC "DAGDDS_AuthorizationDecision"
-#define DAGDDS_MANIFEST_DIGEST \
-    "bf408998f88f618fddf4c5b49f6d0c7c5ec4bf7d60b9e1aada25a2bea584af53"
 
 static int fail(const char *operation, dds_return_t code)
 {
@@ -134,7 +133,7 @@ int main(void)
     snprintf(request.operation, sizeof request.operation,
              "%s", "diagnose");
     snprintf(request.manifest_digest, sizeof request.manifest_digest,
-             "%s", DAGDDS_MANIFEST_DIGEST);
+             "%s", DAGDDS_MANIFEST_EXPECTED_DIGEST);
 
     dds_return_t result = dds_write(request_writer, &request);
     if (result < 0)
@@ -169,7 +168,8 @@ int main(void)
 
             if (!is_lowercase_sha256(decision.permit_id) ||
                 !is_lowercase_sha256(
-                    decision.provenance_digest)) {
+                    decision.provenance_digest) ||
+                decision.permit_cms_base64[0] == '\0') {
                 fprintf(stderr,
                         "AUTHORIZATION_SMOKE_FAIL: decision lacks "
                         "a valid permit or provenance digest\n");

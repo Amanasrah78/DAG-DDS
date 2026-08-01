@@ -52,6 +52,6 @@ A bounded AND-OR delegation graph evaluator is integrated with the Security auth
 
 The service verifies a canonical CMS-signed resource manifest against a dedicated Manifest CA and exact Manifest Signer. It checks the request digest, validity interval, graph epoch, asset, subject, and operation. When the delegation graph and manifest both authorize a request, Security produces a deterministic provenance commitment and a short-lived CMS-signed permit artifact.
 
-Permit issuance changes the authorization decision to `allowed=true` only after the signed artifact has been written successfully. Plant-side permit retrieval and validation are intentionally deferred, so the control-command service continues to reject unverified permit identifiers.
+Permit issuance changes the authorization decision to `allowed=true` only after the signed artifact has been written successfully. The encrypted authorization-decision topic carries the artifact to Plant, which independently verifies its signature, signer, content address, semantic bindings, graph epoch, provenance, and validity interval before accepting a Vendor control command.
 
-The next implementation phase adds Plant-side permit retrieval and validation, persistent revocation state, and custom access-control enforcement.
+The next implementation phase adds command-payload binding, consumed-permit replay protection, persistent revocation state, and custom access-control enforcement.

@@ -7,6 +7,7 @@
 #define DAGDDS_PERMIT_DIGEST_LENGTH 64U
 #define DAGDDS_PERMIT_DIGEST_CAPACITY 65U
 #define DAGDDS_PERMIT_PATH_CAPACITY 512U
+#define DAGDDS_PERMIT_BASE64_CAPACITY 8193U
 
 typedef enum {
     DAGDDS_PERMIT_OK = 0,
@@ -34,6 +35,7 @@ typedef struct {
     bool issued;
     char permit_id[DAGDDS_PERMIT_DIGEST_CAPACITY];
     char permit_path[DAGDDS_PERMIT_PATH_CAPACITY];
+    char permit_cms_base64[DAGDDS_PERMIT_BASE64_CAPACITY];
     int64_t issued_at;
     int64_t expires_at;
 } dagdds_permit_result_t;

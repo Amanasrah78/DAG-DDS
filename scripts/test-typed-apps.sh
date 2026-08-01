@@ -26,7 +26,7 @@ deploy_and_build()
 
   echo "===== build: ${host} ====="
 
-  tar -C "$repo_root" -czf - \
+  COPYFILE_DISABLE=1 tar --no-xattrs -C "$repo_root" -czf - \
     CMakeLists.txt \
     config \
     schemas/dagdds_types.idl \
@@ -127,6 +127,57 @@ run_pair()
   echo "${label}: PASS"
 }
 
+run_control_with_authorization()
+{
+  local security_log="$log_dir/control-security.log"
+  local plant_log="$log_dir/control-plant.log"
+  local vendor_log="$log_dir/control-vendor.log"
+  local security_pid
+  local plant_pid
+
+  echo "===== control with local permit validation ====="
+
+  ssh -o BatchMode=yes -o ConnectTimeout=5 dagdds-security "
+    source /etc/profile.d/cyclonedds.sh
+    CYCLONEDDS_URI='$cyclonedds_uri' \
+      timeout 35s '$remote_root/build/dagdds_security' --count 1
+  " >"$security_log" 2>&1 &
+  security_pid=$!
+
+  ssh -o BatchMode=yes -o ConnectTimeout=5 dagdds-plant "
+    source /etc/profile.d/cyclonedds.sh
+    CYCLONEDDS_URI='$cyclonedds_uri' \
+      timeout 35s '$remote_root/build/dagdds_plant_control_service' --count 1
+  " >"$plant_log" 2>&1 &
+  plant_pid=$!
+
+  sleep 3
+
+  ssh -o BatchMode=yes -o ConnectTimeout=5 dagdds-vendor "
+    source /etc/profile.d/cyclonedds.sh
+    CYCLONEDDS_URI='$cyclonedds_uri' \
+      timeout 35s '$remote_root/build/dagdds_vendor_control_client'
+  " >"$vendor_log" 2>&1
+
+  wait "$plant_pid"
+  wait "$security_pid"
+
+  cat "$vendor_log"
+  cat "$plant_log"
+  cat "$security_log"
+
+  grep -Fq 'accepted=true reason=signed permit validated' "$plant_log"
+  grep -Fq 'permit_status=ok permit_issued=true final_allowed=true' \
+    "$security_log"
+  echo "control with local permit validation: PASS"
+}
+
+echo "===== manifest source integrity ====="
+"$repo_root/scripts/check-manifest-sources.sh"
+
+echo "===== signed manifest verification ====="
+"$repo_root/scripts/verify-resource-manifest.sh"
+
 for host in "${hosts[@]}"; do
   deploy_and_build "$host"
 done
@@ -182,12 +233,7 @@ ssh -o BatchMode=yes -o ConnectTimeout=5 dagdds-security "
 "
 echo "permit artifact: PASS"
 
-run_pair \
-  control \
-  dagdds-plant \
-  "dagdds_plant_control_service --count 1" \
-  dagdds-vendor \
-  "dagdds_vendor_control_client"
+run_control_with_authorization
 
 run_pair \
   events \

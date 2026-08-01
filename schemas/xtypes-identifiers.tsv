@@ -5,6 +5,6 @@ dagdds::DiagnosticResult	[MINIMAL 78d59560e1a33c26e0a0608fec63]	[COMPLETE 08b095
 dagdds::ControlCommand	[MINIMAL 387ba4e4d6217208fd4f7bda4516]	[COMPLETE d8a8af8c67fd81cc6da31c6fd2eb]
 dagdds::ControlAcknowledgement	[MINIMAL 08af5033ea38bff19cc14cd131a4]	[COMPLETE 27fec8fae97c8bc49d0cc421849a]
 dagdds::AuthorizationRequest	[MINIMAL dbc764167f0c9bba98c88da88cea]	[COMPLETE 0364039a2fd267e773c292dc2ad3]
-dagdds::AuthorizationDecision	[MINIMAL 09bc454a647ad729e6538ff9660b]	[COMPLETE 35f826392f4e99218c023dc60fcd]
+dagdds::AuthorizationDecision	[MINIMAL 1a24b52bc31dd66aeebb749e0138]	[COMPLETE 00d2c24ef491c5c422acd7fe099f]
 dagdds::RevocationNotice	[MINIMAL 37b599344313d1b1e0f942586fca]	[COMPLETE 8383c5d02ebccdfebd678a9eb0f4]
 dagdds::AuditEvent	[MINIMAL 9968423d608986c04a27e1bcb3a8]	[COMPLETE c15cec794ef2cbfe8f566dbc9f9b]

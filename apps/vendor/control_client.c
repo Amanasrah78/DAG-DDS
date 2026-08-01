@@ -153,10 +153,10 @@ int main(void)
                    acknowledgement.accepted ? "true" : "false",
                    acknowledgement.reason);
 
-            if (acknowledgement.accepted) {
+            if (!acknowledgement.accepted) {
                 fprintf(stderr,
                         "VENDOR_CONTROL_ERROR: "
-                        "unverified permit was accepted\n");
+                        "Plant rejected the Security-issued permit\n");
                 return EXIT_FAILURE;
             }
 

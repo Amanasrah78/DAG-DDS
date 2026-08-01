@@ -1,4 +1,5 @@
 #include "manifest_verifier.h"
+#include "manifest_profile.h"
 
 #include <openssl/bio.h>
 #include <openssl/buffer.h>
@@ -11,13 +12,6 @@
 
 #include <stddef.h>
 #include <string.h>
-
-#define DAGDDS_MANIFEST_EXPECTED_DIGEST \
-    "bf408998f88f618fddf4c5b49f6d0c7c5ec4bf7d60b9e1aada25a2bea584af53"
-#define DAGDDS_MANIFEST_ASSET_ID "compressor-7"
-#define DAGDDS_MANIFEST_GRAPH_EPOCH UINT64_C(1)
-#define DAGDDS_MANIFEST_NOT_BEFORE INT64_C(1785369600)
-#define DAGDDS_MANIFEST_NOT_AFTER INT64_C(1816905600)
 
 static void reset_result(dagdds_manifest_result_t *result)
 {

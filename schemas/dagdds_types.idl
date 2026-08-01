@@ -72,6 +72,7 @@ module dagdds
     string<128> permit_id;
     unsigned long long graph_epoch;
     string<128> provenance_digest;
+    string<8192> permit_cms_base64;
   };
 
   @appendable
