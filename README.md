@@ -76,7 +76,7 @@ boundary are documented in `docs/evaluation-protocol.md`.
 
 ## Citation and authorship
 
-Use `CITATION.cff` when citing the software. Academic authors and affiliations
+Use `CITATION.cff` when citing the software. The academic author and affiliation
 are recorded in `AUTHORS.md`; software-contribution metadata is recorded in
 `CONTRIBUTORS.md` and the Git history. ORCID identifiers remain intentionally
-unset until confirmed by each author.
+unset until confirmed by the author.
