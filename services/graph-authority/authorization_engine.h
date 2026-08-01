@@ -8,12 +8,15 @@
 #include "delegation_graph.h"
 
 #define DAGDDS_AUTHORIZATION_GRAPH_EPOCH 1U
+#define DAGDDS_AUTHORIZATION_DIGEST_LENGTH 64U
+#define DAGDDS_AUTHORIZATION_DIGEST_CAPACITY 65U
 
 typedef enum {
     DAGDDS_AUTHORIZATION_OK = 0,
     DAGDDS_AUTHORIZATION_INVALID_ARGUMENT,
     DAGDDS_AUTHORIZATION_UNSUPPORTED_REQUEST,
-    DAGDDS_AUTHORIZATION_GRAPH_ERROR
+    DAGDDS_AUTHORIZATION_GRAPH_ERROR,
+    DAGDDS_AUTHORIZATION_PROVENANCE_ERROR
 } dagdds_authorization_status_t;
 
 typedef struct {
@@ -21,6 +24,7 @@ typedef struct {
     size_t minimal_support_count;
     uint64_t graph_epoch;
     dagdds_graph_status_t graph_status;
+    char provenance_digest[DAGDDS_AUTHORIZATION_DIGEST_CAPACITY];
 } dagdds_authorization_evaluation_t;
 
 dagdds_authorization_status_t dagdds_authorization_evaluate(

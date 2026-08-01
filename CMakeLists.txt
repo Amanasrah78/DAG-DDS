@@ -11,6 +11,12 @@ find_package(OpenSSL REQUIRED)
 
 enable_testing()
 
+option(
+  DAGDDS_ENABLE_PERMIT_ISSUER_TESTS
+  "Run tests that require the Security VM permit-signing key"
+  OFF
+)
+
 add_library(
   dagdds_manifest_verifier
   services/manifest/manifest_verifier.c
@@ -58,6 +64,10 @@ target_include_directories(
   dagdds_delegation_graph
   PUBLIC services/graph-authority
 )
+target_link_libraries(
+  dagdds_delegation_graph
+  PUBLIC OpenSSL::Crypto
+)
 target_compile_options(
   dagdds_delegation_graph
   PRIVATE -Wall -Wextra -Wpedantic
@@ -96,6 +106,46 @@ add_test(
   NAME authorization_engine
   COMMAND dagdds_authorization_engine_test
 )
+
+add_library(
+  dagdds_permit_issuer
+  services/permit/permit_issuer.c
+)
+target_include_directories(
+  dagdds_permit_issuer
+  PUBLIC services/permit
+)
+target_link_libraries(
+  dagdds_permit_issuer
+  PUBLIC OpenSSL::Crypto
+)
+target_compile_options(
+  dagdds_permit_issuer
+  PRIVATE -Wall -Wextra -Wpedantic
+)
+
+add_executable(
+  dagdds_permit_issuer_test
+  tests/permit_issuer_test.c
+)
+target_link_libraries(
+  dagdds_permit_issuer_test
+  PRIVATE dagdds_permit_issuer
+)
+target_compile_options(
+  dagdds_permit_issuer_test
+  PRIVATE -Wall -Wextra -Wpedantic
+)
+
+if(DAGDDS_ENABLE_PERMIT_ISSUER_TESTS)
+  add_test(
+    NAME permit_issuer
+    COMMAND dagdds_permit_issuer_test
+      "/etc/dagdds/security/permit/permit-signer-cert.pem"
+      "/etc/dagdds/security/permit/permit-signer-key.pem"
+      "/etc/dagdds/security/permit/manifest-ca-cert.pem"
+  )
+endif()
 
 idlc_generate(
   TARGET dagdds_types
@@ -224,6 +274,7 @@ target_link_libraries(
   PRIVATE
     dagdds_delegation_graph
     dagdds_manifest_verifier
+    dagdds_permit_issuer
     dagdds_types
     CycloneDDS::ddsc
 )

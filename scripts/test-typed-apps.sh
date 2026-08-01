@@ -18,6 +18,11 @@ hosts=(
 deploy_and_build()
 {
   local host="$1"
+  local permit_tests="OFF"
+
+  if [[ "$host" == "dagdds-security" ]]; then
+    permit_tests="ON"
+  fi
 
   echo "===== build: ${host} ====="
 
@@ -37,7 +42,8 @@ deploy_and_build()
     cmake \
       -S '$remote_root' \
       -B '$remote_root/build' \
-      -DCMAKE_PREFIX_PATH='$cyclonedds_prefix'
+      -DCMAKE_PREFIX_PATH='$cyclonedds_prefix' \
+      -DDAGDDS_ENABLE_PERMIT_ISSUER_TESTS='$permit_tests'
     cmake --build '$remote_root/build' --parallel
     ctest --test-dir '$remote_root/build' --output-on-failure
   "
@@ -149,8 +155,32 @@ run_pair \
   "dagdds_security --count 1" \
   dagdds-plant \
   "dagdds_authorization_roundtrip_smoke" \
-  "manifest_submitted=true permit_issued=false" \
-  "manifest_status=ok manifest_verified=true authorization_ready=true final_allowed=false"
+  "manifest_submitted=true permit_issued=true" \
+  "authorization_ready=true permit_status=ok permit_issued=true final_allowed=true"
+
+permit_id="$(
+  grep -Eo 'permit=[0-9a-f]{64}' \
+    "$log_dir/authorization-client.log" |
+  head -n 1 |
+  cut -d= -f2 || true
+)"
+
+if [[ ! "$permit_id" =~ ^[0-9a-f]{64}$ ]]; then
+  echo "authorization: FAIL: invalid permit identifier" >&2
+  exit 1
+fi
+
+ssh -o BatchMode=yes -o ConnectTimeout=5 dagdds-security "
+  set -e
+  openssl cms -verify \
+    -inform DER \
+    -binary \
+    -purpose any \
+    -CAfile /etc/dagdds/security/permit/manifest-ca-cert.pem \
+    -in /var/lib/dagdds/permits/issued/${permit_id}.p7s \
+    -out /dev/null
+"
+echo "permit artifact: PASS"
 
 run_pair \
   control \

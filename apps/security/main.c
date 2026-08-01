@@ -11,6 +11,7 @@
 #include "dagdds_types.h"
 #include "authorization_engine.h"
 #include "manifest_verifier.h"
+#include "permit_issuer.h"
 
 #define DAGDDS_DOMAIN_ID 0
 #define DAGDDS_PARTITION "dagdds.asset.compressor-7"
@@ -22,6 +23,15 @@
     "/etc/dagdds/security/manifest/manifest-ca-cert.pem"
 #define DAGDDS_MANIFEST_SIGNER \
     "/etc/dagdds/security/manifest/manifest-signer-cert.pem"
+#define DAGDDS_PERMIT_SIGNER \
+    "/etc/dagdds/security/permit/permit-signer-cert.pem"
+#define DAGDDS_PERMIT_SIGNER_KEY \
+    "/etc/dagdds/security/permit/permit-signer-key.pem"
+#define DAGDDS_PERMIT_CA \
+    "/etc/dagdds/security/permit/manifest-ca-cert.pem"
+#define DAGDDS_PERMIT_DIRECTORY \
+    "/var/lib/dagdds/permits/issued"
+#define DAGDDS_PERMIT_LIFETIME_SECONDS INT64_C(300)
 
 static volatile sig_atomic_t keep_running = 1;
 
@@ -179,7 +189,10 @@ int main(int argc, char **argv)
         dagdds_manifest_status_t manifest_status =
             DAGDDS_MANIFEST_INVALID_ARGUMENT;
 
-        if (authorization_status == DAGDDS_AUTHORIZATION_OK) {
+        const time_t current_time = time(NULL);
+
+        if (authorization_status == DAGDDS_AUTHORIZATION_OK &&
+            current_time >= 0) {
             manifest_status = dagdds_manifest_verify_file(
                 DAGDDS_SIGNED_MANIFEST,
                 DAGDDS_MANIFEST_CA,
@@ -189,7 +202,7 @@ int main(int argc, char **argv)
                 request.subject,
                 request.operation,
                 authorization.graph_epoch,
-                (int64_t)time(NULL),
+                (int64_t)current_time,
                 &manifest);
         }
 
@@ -198,6 +211,36 @@ int main(int argc, char **argv)
             manifest.verified;
         const bool authorization_ready =
             graph_supported && manifest_verified;
+        dagdds_permit_result_t permit = {0};
+        dagdds_permit_status_t permit_status =
+            DAGDDS_PERMIT_INVALID_ARGUMENT;
+
+        if (authorization_ready && current_time >= 0) {
+            const dagdds_permit_claims_t claims = {
+                request.request_id,
+                request.asset_id,
+                request.subject,
+                request.operation,
+                request.manifest_digest,
+                authorization.graph_epoch,
+                authorization.provenance_digest,
+                (int64_t)current_time,
+                (int64_t)current_time +
+                    DAGDDS_PERMIT_LIFETIME_SECONDS
+            };
+
+            permit_status = dagdds_permit_issue(
+                DAGDDS_PERMIT_DIRECTORY,
+                DAGDDS_PERMIT_SIGNER,
+                DAGDDS_PERMIT_SIGNER_KEY,
+                DAGDDS_PERMIT_CA,
+                &claims,
+                &permit);
+        }
+
+        const bool permit_issued =
+            permit_status == DAGDDS_PERMIT_OK &&
+            permit.issued;
 
         dagdds_AuthorizationDecision decision = {0};
         snprintf(decision.asset_id, sizeof decision.asset_id,
@@ -206,14 +249,21 @@ int main(int argc, char **argv)
                  "%s", request.request_id);
         decision.timestamp_ns = (uint64_t)dds_time();
 
-        /*
-         * Permit issuance is not implemented yet. Keep the externally
-         * visible decision denied even when graph and manifest checks pass.
-         */
-        decision.allowed = false;
-        decision.permit_id[0] = '\0';
+        decision.allowed = permit_issued;
         decision.graph_epoch = authorization.graph_epoch;
-        decision.provenance_digest[0] = '\0';
+
+        if (permit_issued) {
+            snprintf(
+                decision.permit_id,
+                sizeof(decision.permit_id),
+                "%s",
+                permit.permit_id);
+            snprintf(
+                decision.provenance_digest,
+                sizeof(decision.provenance_digest),
+                "%s",
+                authorization.provenance_digest);
+        }
 
         dds_return_t result =
             dds_write(decision_writer, &decision);
@@ -225,7 +275,8 @@ int main(int argc, char **argv)
         printf("SECURITY_DECISION: asset=%s request=%s "
                "status=%s graph_supported=%s supports=%zu "
                "manifest_status=%s manifest_verified=%s "
-               "authorization_ready=%s final_allowed=false "
+               "authorization_ready=%s permit_status=%s "
+               "permit_issued=%s final_allowed=%s "
                "graph_epoch=%" PRIu64 "\n",
                decision.asset_id,
                decision.request_id,
@@ -236,6 +287,9 @@ int main(int argc, char **argv)
                dagdds_manifest_status_string(manifest_status),
                manifest_verified ? "true" : "false",
                authorization_ready ? "true" : "false",
+               dagdds_permit_status_string(permit_status),
+               permit_issued ? "true" : "false",
+               decision.allowed ? "true" : "false",
                decision.graph_epoch);
         fflush(stdout);
     }

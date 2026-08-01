@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #define CHECK(condition)                                                   \
     do {                                                                   \
@@ -13,9 +14,31 @@
         }                                                                  \
     } while (0)
 
+static bool is_lowercase_sha256(const char *value)
+{
+    size_t index;
+
+    if (strlen(value) !=
+        DAGDDS_AUTHORIZATION_DIGEST_LENGTH) {
+        return false;
+    }
+
+    for (index = 0U;
+         index < DAGDDS_AUTHORIZATION_DIGEST_LENGTH;
+         ++index) {
+        if (!((value[index] >= '0' && value[index] <= '9') ||
+              (value[index] >= 'a' && value[index] <= 'f'))) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 static bool test_diagnostic_alternatives(void)
 {
     dagdds_authorization_evaluation_t result;
+    dagdds_authorization_evaluation_t repeated;
     const char *revoke_operator[] = {
         "grant-operator-diagnose"
     };
@@ -31,6 +54,14 @@ static bool test_diagnostic_alternatives(void)
     CHECK(result.minimal_support_count == 2U);
     CHECK(result.graph_epoch == DAGDDS_AUTHORIZATION_GRAPH_EPOCH);
     CHECK(result.graph_status == DAGDDS_GRAPH_OK);
+    CHECK(is_lowercase_sha256(result.provenance_digest));
+
+    CHECK(dagdds_authorization_evaluate(
+              "compressor-7", "dagdds-plant", "diagnose",
+              NULL, 0U, &repeated) == DAGDDS_AUTHORIZATION_OK);
+    CHECK(strcmp(
+              result.provenance_digest,
+              repeated.provenance_digest) == 0);
 
     CHECK(dagdds_authorization_evaluate(
               "compressor-7", "dagdds-plant", "diagnose",
@@ -60,6 +91,44 @@ static bool test_shared_root_revocation(void)
     CHECK(!result.graph_supported);
     CHECK(result.minimal_support_count == 2U);
 
+    return true;
+}
+
+static bool test_revocation_digest_canonicalization(void)
+{
+    dagdds_authorization_evaluation_t forward;
+    dagdds_authorization_evaluation_t reversed;
+    dagdds_authorization_evaluation_t different;
+    const char *forward_revocations[] = {
+        "grant-operator-diagnose",
+        "grant-maintenance-diagnose"
+    };
+    const char *reversed_revocations[] = {
+        "grant-maintenance-diagnose",
+        "grant-operator-diagnose"
+    };
+    const char *different_revocations[] = {
+        "grant-owner-root"
+    };
+
+    CHECK(dagdds_authorization_evaluate(
+              "compressor-7", "dagdds-plant", "diagnose",
+              forward_revocations, 2U, &forward) ==
+          DAGDDS_AUTHORIZATION_OK);
+    CHECK(dagdds_authorization_evaluate(
+              "compressor-7", "dagdds-plant", "diagnose",
+              reversed_revocations, 2U, &reversed) ==
+          DAGDDS_AUTHORIZATION_OK);
+    CHECK(dagdds_authorization_evaluate(
+              "compressor-7", "dagdds-plant", "diagnose",
+              different_revocations, 1U, &different) ==
+          DAGDDS_AUTHORIZATION_OK);
+    CHECK(strcmp(
+              forward.provenance_digest,
+              reversed.provenance_digest) == 0);
+    CHECK(strcmp(
+              forward.provenance_digest,
+              different.provenance_digest) != 0);
     return true;
 }
 
@@ -141,6 +210,8 @@ int main(void)
     const test_case_t tests[] = {
         {"diagnostic alternatives", test_diagnostic_alternatives},
         {"shared root revocation", test_shared_root_revocation},
+        {"revocation digest canonicalization",
+         test_revocation_digest_canonicalization},
         {"control AND join", test_control_and_join},
         {"unsupported requests", test_unsupported_requests_fail_closed},
         {"invalid arguments", test_invalid_arguments_fail_closed}

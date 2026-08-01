@@ -50,6 +50,8 @@ Typed applications now cover every topic in `schemas/resource-map.yaml`, with re
 
 A bounded AND-OR delegation graph evaluator is integrated with the Security authorization service. The diagnostic running case produces two inclusion-minimal supports and preserves an independent path after path-specific revocation.
 
-The service now verifies a canonical CMS-signed resource manifest against a dedicated Manifest CA and exact Manifest Signer. It checks the request digest, validity interval, graph epoch, asset, subject, and operation. A valid diagnostic request reaches `authorization_ready=true`, but the external decision remains `allowed=false` because no enforceable permit has been issued.
+The service verifies a canonical CMS-signed resource manifest against a dedicated Manifest CA and exact Manifest Signer. It checks the request digest, validity interval, graph epoch, asset, subject, and operation. When the delegation graph and manifest both authorize a request, Security produces a deterministic provenance commitment and a short-lived CMS-signed permit artifact.
 
-The next implementation phase adds provenance commitments, signed permit issuance and Plant-side validation, persistent revocation state, and custom access-control enforcement.
+Permit issuance changes the authorization decision to `allowed=true` only after the signed artifact has been written successfully. Plant-side permit retrieval and validation are intentionally deferred, so the control-command service continues to reject unverified permit identifiers.
+
+The next implementation phase adds Plant-side permit retrieval and validation, persistent revocation state, and custom access-control enforcement.

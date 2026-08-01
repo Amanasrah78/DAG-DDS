@@ -43,6 +43,24 @@ static int wait_for_reader(dds_entity_t writer)
     return EXIT_FAILURE;
 }
 
+static bool is_lowercase_sha256(const char *value)
+{
+    size_t index;
+
+    if (strlen(value) != 64U) {
+        return false;
+    }
+
+    for (index = 0U; index < 64U; ++index) {
+        if (!((value[index] >= '0' && value[index] <= '9') ||
+              (value[index] >= 'a' && value[index] <= 'f'))) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 int main(void)
 {
     dds_entity_t participant =
@@ -134,10 +152,10 @@ int main(void)
 
         if (count == 1 && information[0].valid_data &&
             strcmp(decision.request_id, request.request_id) == 0) {
-            if (decision.allowed) {
+            if (!decision.allowed) {
                 fprintf(stderr,
                         "AUTHORIZATION_SMOKE_FAIL: "
-                        "permit-less request was allowed\n");
+                        "eligible request was denied\n");
                 return EXIT_FAILURE;
             }
 
@@ -149,19 +167,23 @@ int main(void)
                 return EXIT_FAILURE;
             }
 
-            if (decision.permit_id[0] != '\0' ||
-                decision.provenance_digest[0] != '\0') {
+            if (!is_lowercase_sha256(decision.permit_id) ||
+                !is_lowercase_sha256(
+                    decision.provenance_digest)) {
                 fprintf(stderr,
-                        "AUTHORIZATION_SMOKE_FAIL: denied decision "
-                        "carried permit or provenance material\n");
+                        "AUTHORIZATION_SMOKE_FAIL: decision lacks "
+                        "a valid permit or provenance digest\n");
                 return EXIT_FAILURE;
             }
 
             printf("AUTHORIZATION_SMOKE_PASS: request=%s "
-                   "allowed=false graph_epoch=%" PRIu64
-                   " manifest_submitted=true permit_issued=false\n",
+                   "allowed=true graph_epoch=%" PRIu64
+                   " manifest_submitted=true permit_issued=true "
+                   "permit=%s provenance=%s\n",
                    decision.request_id,
-                   decision.graph_epoch);
+                   decision.graph_epoch,
+                   decision.permit_id,
+                   decision.provenance_digest);
             dds_delete(participant);
             return EXIT_SUCCESS;
         }
