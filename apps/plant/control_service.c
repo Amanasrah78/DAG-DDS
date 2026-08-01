@@ -11,6 +11,8 @@
 #include "dagdds_types.h"
 #include "manifest_profile.h"
 #include "permit_verifier.h"
+#include "replay_store.h"
+#include "revocation_store.h"
 
 #define DAGDDS_DOMAIN_ID 0
 #define DAGDDS_PARTITION "dagdds.asset.compressor-7"
@@ -22,6 +24,17 @@
     "/etc/dagdds/security/permit/manifest-ca-cert.pem"
 #define DAGDDS_PERMIT_SIGNER \
     "/etc/dagdds/security/permit/permit-signer-cert.pem"
+#define DAGDDS_REVOCATION_STATE_DEFAULT \
+    "/var/lib/dagdds/revocation/plant.state"
+#define DAGDDS_REPLAY_STATE_DEFAULT \
+    "/var/lib/dagdds/replay/consumed-permits.state"
+
+static const char *state_path(const char *environment_name,
+                              const char *default_path)
+{
+    const char *path = getenv(environment_name);
+    return path != NULL && path[0] != '\0' ? path : default_path;
+}
 
 static volatile sig_atomic_t keep_running = 1;
 
@@ -214,6 +227,7 @@ int main(int argc, char **argv)
                 "dds_write(AuthorizationRequest)", authorization_write);
 
         bool permit_valid = false;
+        char permit_reason[128] = "authorization decision denied";
         dagdds_permit_verify_status_t verify_status =
             DAGDDS_PERMIT_VERIFY_SIGNATURE_ERROR;
         for (int attempt = 0; attempt < 200; ++attempt) {
@@ -231,6 +245,19 @@ int main(int argc, char **argv)
                 strcmp(decision.request_id,
                        authorization_request.request_id) == 0) {
                 if (decision.allowed) {
+                    dagdds_revocation_state_t revocation_state = {0};
+                    dagdds_revocation_status_t revocation_status =
+                        dagdds_revocation_load(
+                            state_path("DAGDDS_REVOCATION_STATE",
+                                       DAGDDS_REVOCATION_STATE_DEFAULT),
+                            &revocation_state);
+                    if (revocation_status != DAGDDS_REVOCATION_OK) {
+                        snprintf(permit_reason, sizeof(permit_reason),
+                                 "revocation %s",
+                                 dagdds_revocation_status_string(
+                                     revocation_status));
+                        break;
+                    }
                     const dagdds_permit_expectation_t expected = {
                         decision.permit_id,
                         authorization_request.request_id,
@@ -238,7 +265,7 @@ int main(int argc, char **argv)
                         "dagdds-vendor",
                         command.operation,
                         DAGDDS_MANIFEST_EXPECTED_DIGEST,
-                        decision.graph_epoch,
+                        revocation_state.graph_epoch,
                         decision.provenance_digest,
                         (int64_t)time(NULL)
                     };
@@ -249,6 +276,24 @@ int main(int argc, char **argv)
                         &expected);
                     permit_valid =
                         verify_status == DAGDDS_PERMIT_VERIFY_OK;
+                    snprintf(permit_reason, sizeof(permit_reason), "%s",
+                             dagdds_permit_verify_status_string(
+                                 verify_status));
+                    if (permit_valid) {
+                        bool consumed = false;
+                        dagdds_replay_status_t replay_status =
+                            dagdds_replay_consume(
+                                state_path("DAGDDS_REPLAY_STATE",
+                                           DAGDDS_REPLAY_STATE_DEFAULT),
+                                decision.permit_id,
+                                authorization_request.request_id,
+                                &consumed);
+                        permit_valid = replay_status == DAGDDS_REPLAY_OK &&
+                                       consumed;
+                        snprintf(permit_reason, sizeof(permit_reason), "%s",
+                                 permit_valid ? "signed permit validated" :
+                                 dagdds_replay_status_string(replay_status));
+                    }
                 }
                 break;
             }
@@ -266,8 +311,7 @@ int main(int argc, char **argv)
         acknowledgement.accepted = permit_valid;
         snprintf(acknowledgement.reason,
                  sizeof acknowledgement.reason,
-                 "%s", permit_valid ? "signed permit validated" :
-                 dagdds_permit_verify_status_string(verify_status));
+                 "%s", permit_reason);
 
         dds_return_t write_result =
             dds_write(ack_writer, &acknowledgement);

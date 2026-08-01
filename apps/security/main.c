@@ -12,6 +12,7 @@
 #include "authorization_engine.h"
 #include "manifest_verifier.h"
 #include "permit_issuer.h"
+#include "revocation_store.h"
 
 #define DAGDDS_DOMAIN_ID 0
 #define DAGDDS_PARTITION "dagdds.asset.compressor-7"
@@ -32,6 +33,15 @@
 #define DAGDDS_PERMIT_DIRECTORY \
     "/var/lib/dagdds/permits/issued"
 #define DAGDDS_PERMIT_LIFETIME_SECONDS INT64_C(300)
+#define DAGDDS_REVOCATION_STATE_DEFAULT \
+    "/var/lib/dagdds/revocation/security.state"
+
+static const char *revocation_state_path(void)
+{
+    const char *path = getenv("DAGDDS_REVOCATION_STATE");
+    return path != NULL && path[0] != '\0'
+               ? path : DAGDDS_REVOCATION_STATE_DEFAULT;
+}
 
 static volatile sig_atomic_t keep_running = 1;
 
@@ -173,14 +183,25 @@ int main(int argc, char **argv)
         processed++;
 
         dagdds_authorization_evaluation_t authorization = {0};
+        dagdds_revocation_state_t revocations = {0};
+        dagdds_revocation_status_t revocation_status =
+            dagdds_revocation_load(
+                revocation_state_path(), &revocations);
+        const char *revoked_edges[DAGDDS_REVOCATION_MAX_ENTRIES];
+        size_t revoked_index;
+        for (revoked_index = 0U;
+             revoked_index < revocations.entry_count;
+             ++revoked_index)
+            revoked_edges[revoked_index] =
+                revocations.entries[revoked_index].edge_id;
         dagdds_authorization_status_t authorization_status =
-            dagdds_authorization_evaluate(
-                request.asset_id,
-                request.subject,
-                request.operation,
-                NULL,
-                0U,
-                &authorization);
+            DAGDDS_AUTHORIZATION_GRAPH_ERROR;
+        if (revocation_status == DAGDDS_REVOCATION_OK) {
+            authorization_status = dagdds_authorization_evaluate_at_epoch(
+                request.asset_id, request.subject, request.operation,
+                revoked_edges, revocations.entry_count,
+                revocations.graph_epoch, &authorization);
+        }
         const bool graph_supported =
             authorization_status == DAGDDS_AUTHORIZATION_OK &&
             authorization.graph_supported;
@@ -278,7 +299,8 @@ int main(int argc, char **argv)
         }
 
         printf("SECURITY_DECISION: asset=%s request=%s "
-               "status=%s graph_supported=%s supports=%zu "
+               "status=%s revocation_status=%s revoked_edges=%zu "
+               "graph_supported=%s supports=%zu "
                "manifest_status=%s manifest_verified=%s "
                "authorization_ready=%s permit_status=%s "
                "permit_issued=%s final_allowed=%s "
@@ -287,6 +309,8 @@ int main(int argc, char **argv)
                decision.request_id,
                dagdds_authorization_status_string(
                    authorization_status),
+               dagdds_revocation_status_string(revocation_status),
+               revocations.entry_count,
                graph_supported ? "true" : "false",
                authorization.minimal_support_count,
                dagdds_manifest_status_string(manifest_status),

@@ -5,6 +5,9 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 remote_root="/tmp/dagdds-typed-apps-validation"
 cyclonedds_prefix="/opt/cyclonedds/11.0.1"
 cyclonedds_uri="file:///etc/cyclonedds/cyclonedds.xml"
+security_revocation_state="/tmp/dagdds-security-revocation.state"
+plant_revocation_state="/tmp/dagdds-plant-revocation.state"
+plant_replay_state="/tmp/dagdds-plant-replay.state"
 log_dir="$(mktemp -d)"
 
 trap 'rm -rf -- "$log_dir"' EXIT
@@ -74,13 +77,26 @@ run_pair()
   local client_log="$log_dir/${label}-client.log"
   local client_pattern="${6:-}"
   local server_pattern="${7:-}"
+  local server_environment=""
+  local client_environment=""
   local server_pid
+
+  if [[ "$server_host" == "dagdds-security" ]]; then
+    server_environment="DAGDDS_REVOCATION_STATE=$security_revocation_state"
+  elif [[ "$server_host" == "dagdds-plant" ]]; then
+    server_environment="DAGDDS_REVOCATION_STATE=$plant_revocation_state DAGDDS_REPLAY_STATE=$plant_replay_state"
+  fi
+  if [[ "$client_host" == "dagdds-security" ]]; then
+    client_environment="DAGDDS_REVOCATION_STATE=$security_revocation_state"
+  elif [[ "$client_host" == "dagdds-plant" ]]; then
+    client_environment="DAGDDS_REVOCATION_STATE=$plant_revocation_state DAGDDS_REPLAY_STATE=$plant_replay_state"
+  fi
 
   echo "===== ${label} ====="
 
   ssh -o BatchMode=yes -o ConnectTimeout=5 "$server_host" "
     source /etc/profile.d/cyclonedds.sh
-    CYCLONEDDS_URI='$cyclonedds_uri' \
+    env $server_environment CYCLONEDDS_URI='$cyclonedds_uri' \
       timeout 35s $remote_root/build/$server_command
   " >"$server_log" 2>&1 &
   server_pid=$!
@@ -89,7 +105,7 @@ run_pair()
 
   if ! ssh -o BatchMode=yes -o ConnectTimeout=5 "$client_host" "
     source /etc/profile.d/cyclonedds.sh
-    CYCLONEDDS_URI='$cyclonedds_uri' \
+    env $client_environment CYCLONEDDS_URI='$cyclonedds_uri' \
       timeout 35s $remote_root/build/$client_command
   " >"$client_log" 2>&1; then
     cat "$client_log"
@@ -139,6 +155,7 @@ run_control_with_authorization()
 
   ssh -o BatchMode=yes -o ConnectTimeout=5 dagdds-security "
     source /etc/profile.d/cyclonedds.sh
+    export DAGDDS_REVOCATION_STATE='$security_revocation_state'
     CYCLONEDDS_URI='$cyclonedds_uri' \
       timeout 35s '$remote_root/build/dagdds_security' --count 1
   " >"$security_log" 2>&1 &
@@ -146,6 +163,8 @@ run_control_with_authorization()
 
   ssh -o BatchMode=yes -o ConnectTimeout=5 dagdds-plant "
     source /etc/profile.d/cyclonedds.sh
+    export DAGDDS_REVOCATION_STATE='$plant_revocation_state'
+    export DAGDDS_REPLAY_STATE='$plant_replay_state'
     CYCLONEDDS_URI='$cyclonedds_uri' \
       timeout 35s '$remote_root/build/dagdds_plant_control_service' --count 1
   " >"$plant_log" 2>&1 &
@@ -172,6 +191,57 @@ run_control_with_authorization()
   echo "control with local permit validation: PASS"
 }
 
+run_replay_test()
+{
+  local security_log="$log_dir/replay-security.log"
+  local plant_log="$log_dir/replay-plant.log"
+  local first_log="$log_dir/replay-first.log"
+  local second_log="$log_dir/replay-second.log"
+  local security_pid plant_pid
+
+  echo "===== persistent permit replay protection ====="
+  ssh dagdds-security "source /etc/profile.d/cyclonedds.sh; export DAGDDS_REVOCATION_STATE='$security_revocation_state'; CYCLONEDDS_URI='$cyclonedds_uri' timeout 45s '$remote_root/build/dagdds_security' --count 2" >"$security_log" 2>&1 &
+  security_pid=$!
+  ssh dagdds-plant "source /etc/profile.d/cyclonedds.sh; export DAGDDS_REVOCATION_STATE='$plant_revocation_state'; export DAGDDS_REPLAY_STATE='$plant_replay_state'; CYCLONEDDS_URI='$cyclonedds_uri' timeout 45s '$remote_root/build/dagdds_plant_control_service' --count 2" >"$plant_log" 2>&1 &
+  plant_pid=$!
+  sleep 3
+  ssh dagdds-vendor "source /etc/profile.d/cyclonedds.sh; CYCLONEDDS_URI='$cyclonedds_uri' timeout 35s '$remote_root/build/dagdds_vendor_control_client' --command-id replay-control-001" >"$first_log" 2>&1
+  ssh dagdds-vendor "source /etc/profile.d/cyclonedds.sh; CYCLONEDDS_URI='$cyclonedds_uri' timeout 35s '$remote_root/build/dagdds_vendor_control_client' --command-id replay-control-001 --expect-denied" >"$second_log" 2>&1
+  wait "$plant_pid"; wait "$security_pid"
+  cat "$first_log"; cat "$second_log"; cat "$plant_log"; cat "$security_log"
+  grep -Fq 'accepted=true reason=signed permit validated' "$first_log"
+  grep -Fq 'accepted=false reason=permit replay detected' "$second_log"
+  echo "persistent permit replay protection: PASS"
+}
+
+run_revoked_control_test()
+{
+  local security_log="$log_dir/revoked-security.log"
+  local plant_log="$log_dir/revoked-plant.log"
+  local vendor_log="$log_dir/revoked-vendor.log"
+  local security_pid plant_pid
+
+  echo "===== graph-epoch revocation enforcement ====="
+  ssh dagdds-security "source /etc/profile.d/cyclonedds.sh; export DAGDDS_REVOCATION_STATE='$security_revocation_state'; CYCLONEDDS_URI='$cyclonedds_uri' timeout 35s '$remote_root/build/dagdds_security' --count 1" >"$security_log" 2>&1 &
+  security_pid=$!
+  ssh dagdds-plant "source /etc/profile.d/cyclonedds.sh; export DAGDDS_REVOCATION_STATE='$plant_revocation_state'; export DAGDDS_REPLAY_STATE='$plant_replay_state'; CYCLONEDDS_URI='$cyclonedds_uri' timeout 35s '$remote_root/build/dagdds_plant_control_service' --count 1" >"$plant_log" 2>&1 &
+  plant_pid=$!
+  sleep 3
+  ssh dagdds-vendor "source /etc/profile.d/cyclonedds.sh; CYCLONEDDS_URI='$cyclonedds_uri' timeout 35s '$remote_root/build/dagdds_vendor_control_client' --expect-denied" >"$vendor_log" 2>&1
+  wait "$plant_pid"; wait "$security_pid"
+  cat "$vendor_log"; cat "$plant_log"; cat "$security_log"
+  grep -Fq 'accepted=false' "$vendor_log"
+  grep -Fq 'revoked_edges=1 graph_supported=false' "$security_log"
+  grep -Fq 'graph_epoch=2' "$security_log"
+  echo "graph-epoch revocation enforcement: PASS"
+}
+
+reset_runtime_state()
+{
+  ssh dagdds-security "rm -f '$security_revocation_state' '$security_revocation_state.lock'"
+  ssh dagdds-plant "rm -f '$plant_revocation_state' '$plant_revocation_state.lock' '$plant_replay_state' '$plant_replay_state.lock'"
+}
+
 echo "===== manifest source integrity ====="
 "$repo_root/scripts/check-manifest-sources.sh"
 
@@ -181,6 +251,8 @@ echo "===== signed manifest verification ====="
 for host in "${hosts[@]}"; do
   deploy_and_build "$host"
 done
+
+reset_runtime_state
 
 for host in "${hosts[@]}"; do
   run_participant_smoke "$host"
@@ -235,11 +307,17 @@ echo "permit artifact: PASS"
 
 run_control_with_authorization
 
+run_replay_test
+
 run_pair \
   events \
   dagdds-security \
-  "dagdds_security_event_service --count 1" \
+  "dagdds_security_event_service --count 1 --revoke-edge grant-vendor-control" \
   dagdds-plant \
-  "dagdds_plant_event_client"
+  "dagdds_plant_event_client" \
+  "graph_epoch=2" \
+  "graph_epoch=2"
+
+run_revoked_control_test
 
 echo "TYPED DAG-DDS SECURITY TESTS: PASS"

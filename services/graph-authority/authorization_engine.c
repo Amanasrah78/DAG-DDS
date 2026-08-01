@@ -55,6 +55,7 @@ static bool compute_provenance_digest(
     const dagdds_support_family_t *supports,
     const char *const revoked_edge_ids[],
     size_t revoked_edge_count,
+    uint64_t graph_epoch,
     bool active,
     char output[DAGDDS_AUTHORIZATION_DIGEST_CAPACITY])
 {
@@ -106,8 +107,8 @@ static bool compute_provenance_digest(
     }
 
     (void)snprintf(
-        number, sizeof(number), "%u",
-        DAGDDS_AUTHORIZATION_GRAPH_EPOCH);
+        number, sizeof(number), "%llu",
+        (unsigned long long)graph_epoch);
 
     if (!digest_text(context, number) ||
         !digest_text(context, "\n")) {
@@ -291,6 +292,20 @@ dagdds_authorization_status_t dagdds_authorization_evaluate(
     size_t revoked_edge_count,
     dagdds_authorization_evaluation_t *result)
 {
+    return dagdds_authorization_evaluate_at_epoch(
+        asset_id, subject, operation, revoked_edge_ids,
+        revoked_edge_count, DAGDDS_AUTHORIZATION_GRAPH_EPOCH, result);
+}
+
+dagdds_authorization_status_t dagdds_authorization_evaluate_at_epoch(
+    const char *asset_id,
+    const char *subject,
+    const char *operation,
+    const char *const revoked_edge_ids[],
+    size_t revoked_edge_count,
+    uint64_t graph_epoch,
+    dagdds_authorization_evaluation_t *result)
+{
     dagdds_graph_t *graph;
     dagdds_support_family_t *supports;
     dagdds_graph_status_t graph_status;
@@ -299,13 +314,13 @@ dagdds_authorization_status_t dagdds_authorization_evaluate(
 
     if (result != NULL) {
         memset(result, 0, sizeof(*result));
-        result->graph_epoch = DAGDDS_AUTHORIZATION_GRAPH_EPOCH;
+        result->graph_epoch = graph_epoch;
     }
 
     if (asset_id == NULL || asset_id[0] == '\0' ||
         subject == NULL || subject[0] == '\0' ||
         operation == NULL || operation[0] == '\0' ||
-        result == NULL ||
+        result == NULL || graph_epoch == 0U ||
         (revoked_edge_count > 0U && revoked_edge_ids == NULL)) {
         return DAGDDS_AUTHORIZATION_INVALID_ARGUMENT;
     }
@@ -351,6 +366,7 @@ dagdds_authorization_status_t dagdds_authorization_evaluate(
             supports,
             revoked_edge_ids,
             revoked_edge_count,
+            graph_epoch,
             active,
             result->provenance_digest)) {
         result->graph_status = graph_status;

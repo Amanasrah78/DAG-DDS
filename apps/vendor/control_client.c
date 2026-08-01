@@ -42,8 +42,28 @@ static int wait_for_plant(dds_entity_t writer)
     return EXIT_FAILURE;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    const char *fixed_command_id = NULL;
+    bool expect_accepted = true;
+    int argument;
+    for (argument = 1; argument < argc; ++argument) {
+        if (strcmp(argv[argument], "--command-id") == 0 &&
+            argument + 1 < argc) {
+            fixed_command_id = argv[++argument];
+        } else if (strcmp(argv[argument], "--expect-denied") == 0) {
+            expect_accepted = false;
+        } else {
+            fprintf(stderr, "usage: %s [--command-id id] [--expect-denied]\n",
+                    argv[0]);
+            return EXIT_FAILURE;
+        }
+    }
+    if (fixed_command_id != NULL &&
+        (fixed_command_id[0] == '\0' || strlen(fixed_command_id) >= 64U)) {
+        fprintf(stderr, "VENDOR_CONTROL_ERROR: invalid command identifier\n");
+        return EXIT_FAILURE;
+    }
     dds_entity_t participant =
         dds_create_participant(DAGDDS_DOMAIN_ID, NULL, NULL);
     if (participant < 0)
@@ -111,8 +131,12 @@ int main(void)
     dagdds_ControlCommand command = {0};
     snprintf(command.asset_id, sizeof command.asset_id,
              "%s", DAGDDS_ASSET_ID);
-    snprintf(command.command_id, sizeof command.command_id,
-             "control-%" PRIu64, command_number);
+    if (fixed_command_id != NULL)
+        snprintf(command.command_id, sizeof command.command_id,
+                 "%s", fixed_command_id);
+    else
+        snprintf(command.command_id, sizeof command.command_id,
+                 "control-%" PRIu64, command_number);
     command.timestamp_ns = command_number;
     snprintf(command.operation, sizeof command.operation,
              "%s", "set-speed");
@@ -153,10 +177,10 @@ int main(void)
                    acknowledgement.accepted ? "true" : "false",
                    acknowledgement.reason);
 
-            if (!acknowledgement.accepted) {
+            if (acknowledgement.accepted != expect_accepted) {
                 fprintf(stderr,
                         "VENDOR_CONTROL_ERROR: "
-                        "Plant rejected the Security-issued permit\n");
+                        "unexpected Plant authorization outcome\n");
                 return EXIT_FAILURE;
             }
 

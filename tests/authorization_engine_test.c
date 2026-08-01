@@ -152,6 +152,29 @@ static bool test_control_and_join(void)
     return true;
 }
 
+static bool test_dynamic_graph_epoch(void)
+{
+    dagdds_authorization_evaluation_t epoch_one;
+    dagdds_authorization_evaluation_t epoch_two;
+    const char *revoked[] = {"grant-vendor-control"};
+
+    CHECK(dagdds_authorization_evaluate_at_epoch(
+              "compressor-7", "dagdds-vendor", "set-speed",
+              NULL, 0U, 1U, &epoch_one) == DAGDDS_AUTHORIZATION_OK);
+    CHECK(epoch_one.graph_supported && epoch_one.graph_epoch == 1U);
+    CHECK(dagdds_authorization_evaluate_at_epoch(
+              "compressor-7", "dagdds-vendor", "set-speed",
+              revoked, 1U, 2U, &epoch_two) == DAGDDS_AUTHORIZATION_OK);
+    CHECK(!epoch_two.graph_supported && epoch_two.graph_epoch == 2U);
+    CHECK(strcmp(epoch_one.provenance_digest,
+                 epoch_two.provenance_digest) != 0);
+    CHECK(dagdds_authorization_evaluate_at_epoch(
+              "compressor-7", "dagdds-vendor", "set-speed",
+              NULL, 0U, 0U, &epoch_two) ==
+          DAGDDS_AUTHORIZATION_INVALID_ARGUMENT);
+    return true;
+}
+
 static bool test_unsupported_requests_fail_closed(void)
 {
     dagdds_authorization_evaluation_t result;
@@ -213,6 +236,7 @@ int main(void)
         {"revocation digest canonicalization",
          test_revocation_digest_canonicalization},
         {"control AND join", test_control_and_join},
+        {"dynamic graph epoch", test_dynamic_graph_epoch},
         {"unsupported requests", test_unsupported_requests_fail_closed},
         {"invalid arguments", test_invalid_arguments_fail_closed}
     };
