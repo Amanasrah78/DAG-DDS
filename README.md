@@ -69,6 +69,14 @@ in the authenticated DDS handshake, not to a caller-supplied subject string.
 The Security service retains its verified graph and reverse dependency index;
 a live epoch-2 revocation recomputes only the affected control binding.
 
-The next phase is experimental evaluation: incremental versus full graph
-recomputation, permit and endpoint-admission latency, revocation convergence,
-resource consumption, and adversarial false-accept and false-reject testing.
+The experimental evaluation harness now measures incremental versus full graph
+recomputation, permit processing, endpoint admission, DDS round-trip latency,
+resource consumption, and revocation convergence. The fixed protocol and claim
+boundary are documented in `docs/evaluation-protocol.md`.
+
+## Citation and authorship
+
+Use `CITATION.cff` when citing the software. Academic authors and affiliations
+are recorded in `AUTHORS.md`; software-contribution metadata is recorded in
+`CONTRIBUTORS.md` and the Git history. ORCID identifiers remain intentionally
+unset until confirmed by each author.
