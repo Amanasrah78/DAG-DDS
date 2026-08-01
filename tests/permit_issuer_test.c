@@ -199,15 +199,17 @@ static bool test_issue_and_verify(const fixture_t *fixture)
 {
     char directory[] = "/tmp/dagdds-permit-test.XXXXXX";
     dagdds_permit_claims_t claims = {
-        "permit-test-001",
-        "compressor-7",
-        "dagdds-vendor",
-        "set-speed",
-        DAGDDS_MANIFEST_EXPECTED_DIGEST,
-        1U,
-        "1111111111111111111111111111111111111111111111111111111111111111",
-        INT64_C(1800000000),
-        INT64_C(1800000300)
+        .request_id = "permit-test-001", .asset_id = "compressor-7",
+        .subject = "dagdds-vendor", .operation = "set-speed",
+        .manifest_digest = DAGDDS_MANIFEST_EXPECTED_DIGEST,
+        .graph_epoch = 1U,
+        .provenance_digest = "1111111111111111111111111111111111111111111111111111111111111111",
+        .issued_at = INT64_C(1800000000),
+        .expires_at = INT64_C(1800000300),
+        .participant_fingerprint = "2222222222222222222222222222222222222222222222222222222222222222",
+        .resource_digest = "3333333333333333333333333333333333333333333333333333333333333333",
+        .audience = "dagdds-plant", .domain_id = 0U,
+        .partition = "dagdds.asset.compressor-7"
     };
     dagdds_permit_result_t result;
 
@@ -226,15 +228,17 @@ static bool test_issue_and_verify(const fixture_t *fixture)
     CHECK(result.expires_at == claims.expires_at);
     CHECK(verify_issued_permit(fixture, &result));
     const dagdds_permit_expectation_t expected = {
-        result.permit_id,
-        claims.request_id,
-        claims.asset_id,
-        claims.subject,
-        claims.operation,
-        claims.manifest_digest,
-        claims.graph_epoch,
-        claims.provenance_digest,
-        INT64_C(1800000100)
+        .permit_id = result.permit_id, .request_id = claims.request_id,
+        .asset_id = claims.asset_id, .subject = claims.subject,
+        .operation = claims.operation,
+        .manifest_digest = claims.manifest_digest,
+        .graph_epoch = claims.graph_epoch,
+        .provenance_digest = claims.provenance_digest,
+        .current_time = INT64_C(1800000100),
+        .participant_fingerprint = claims.participant_fingerprint,
+        .resource_digest = claims.resource_digest,
+        .audience = claims.audience, .domain_id = claims.domain_id,
+        .partition = claims.partition
     };
     CHECK(dagdds_permit_verify_base64(
               result.permit_cms_base64,
@@ -244,6 +248,32 @@ static bool test_issue_and_verify(const fixture_t *fixture)
 
     dagdds_permit_expectation_t wrong = expected;
     wrong.operation = "diagnose";
+    CHECK(dagdds_permit_verify_base64(
+              result.permit_cms_base64,
+              fixture->manifest_ca,
+              fixture->signer_certificate,
+              &wrong) == DAGDDS_PERMIT_VERIFY_BINDING_ERROR);
+
+    wrong = expected;
+    wrong.participant_fingerprint =
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    CHECK(dagdds_permit_verify_base64(
+              result.permit_cms_base64,
+              fixture->manifest_ca,
+              fixture->signer_certificate,
+              &wrong) == DAGDDS_PERMIT_VERIFY_BINDING_ERROR);
+
+    wrong = expected;
+    wrong.resource_digest =
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    CHECK(dagdds_permit_verify_base64(
+              result.permit_cms_base64,
+              fixture->manifest_ca,
+              fixture->signer_certificate,
+              &wrong) == DAGDDS_PERMIT_VERIFY_BINDING_ERROR);
+
+    wrong = expected;
+    wrong.partition = "dagdds.asset.other";
     CHECK(dagdds_permit_verify_base64(
               result.permit_cms_base64,
               fixture->manifest_ca,
@@ -268,15 +298,17 @@ static bool test_issue_and_verify(const fixture_t *fixture)
 static bool test_invalid_claims(const fixture_t *fixture)
 {
     dagdds_permit_claims_t claims = {
-        "bad request",
-        "compressor-7",
-        "dagdds-vendor",
-        "set-speed",
-        DAGDDS_MANIFEST_EXPECTED_DIGEST,
-        1U,
-        "1111111111111111111111111111111111111111111111111111111111111111",
-        INT64_C(1800000000),
-        INT64_C(1800000300)
+        .request_id = "bad request", .asset_id = "compressor-7",
+        .subject = "dagdds-vendor", .operation = "set-speed",
+        .manifest_digest = DAGDDS_MANIFEST_EXPECTED_DIGEST,
+        .graph_epoch = 1U,
+        .provenance_digest = "1111111111111111111111111111111111111111111111111111111111111111",
+        .issued_at = INT64_C(1800000000),
+        .expires_at = INT64_C(1800000300),
+        .participant_fingerprint = "2222222222222222222222222222222222222222222222222222222222222222",
+        .resource_digest = "3333333333333333333333333333333333333333333333333333333333333333",
+        .audience = "dagdds-plant", .domain_id = 0U,
+        .partition = "dagdds.asset.compressor-7"
     };
     dagdds_permit_result_t result = {0};
 
@@ -309,15 +341,17 @@ static bool test_invalid_claims(const fixture_t *fixture)
 static bool test_missing_key(const fixture_t *fixture)
 {
     dagdds_permit_claims_t claims = {
-        "permit-test-003",
-        "compressor-7",
-        "dagdds-vendor",
-        "set-speed",
-        DAGDDS_MANIFEST_EXPECTED_DIGEST,
-        1U,
-        "1111111111111111111111111111111111111111111111111111111111111111",
-        INT64_C(1800000000),
-        INT64_C(1800000300)
+        .request_id = "permit-test-003", .asset_id = "compressor-7",
+        .subject = "dagdds-vendor", .operation = "set-speed",
+        .manifest_digest = DAGDDS_MANIFEST_EXPECTED_DIGEST,
+        .graph_epoch = 1U,
+        .provenance_digest = "1111111111111111111111111111111111111111111111111111111111111111",
+        .issued_at = INT64_C(1800000000),
+        .expires_at = INT64_C(1800000300),
+        .participant_fingerprint = "2222222222222222222222222222222222222222222222222222222222222222",
+        .resource_digest = "3333333333333333333333333333333333333333333333333333333333333333",
+        .audience = "dagdds-plant", .domain_id = 0U,
+        .partition = "dagdds.asset.compressor-7"
     };
     dagdds_permit_result_t result;
 

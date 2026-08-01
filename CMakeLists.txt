@@ -8,6 +8,7 @@ set(CMAKE_C_EXTENSIONS OFF)
 
 find_package(CycloneDDS REQUIRED)
 find_package(OpenSSL REQUIRED)
+find_package(Threads REQUIRED)
 
 enable_testing()
 
@@ -86,6 +87,8 @@ add_library(
   dagdds_delegation_graph
   services/graph-authority/delegation_graph.c
   services/graph-authority/authorization_engine.c
+  services/graph-authority/grant_bundle.c
+  services/graph-authority/dependency_index.c
 )
 target_include_directories(
   dagdds_delegation_graph
@@ -98,6 +101,12 @@ target_link_libraries(
 target_compile_options(
   dagdds_delegation_graph
   PRIVATE -Wall -Wextra -Wpedantic
+)
+target_compile_definitions(
+  dagdds_delegation_graph
+  PRIVATE
+    _POSIX_C_SOURCE=200809L
+    DAGDDS_GRANT_BUNDLE_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/config/grants/grant-bundle.txt"
 )
 
 add_executable(
@@ -133,6 +142,86 @@ add_test(
   NAME authorization_engine
   COMMAND dagdds_authorization_engine_test
 )
+
+add_executable(
+  dagdds_grant_bundle_test
+  tests/grant_bundle_test.c
+)
+target_link_libraries(
+  dagdds_grant_bundle_test
+  PRIVATE dagdds_delegation_graph
+)
+target_compile_options(
+  dagdds_grant_bundle_test
+  PRIVATE -Wall -Wextra -Wpedantic
+)
+add_test(
+  NAME grant_bundle
+  COMMAND dagdds_grant_bundle_test
+    "${CMAKE_CURRENT_SOURCE_DIR}/config/grants/grant-bundle.p7s"
+    "${CMAKE_CURRENT_SOURCE_DIR}/config/security/public/manifest-ca-cert.pem"
+    "${CMAKE_CURRENT_SOURCE_DIR}/config/security/public/permit-signer-cert.pem"
+    "${CMAKE_CURRENT_SOURCE_DIR}/config/security/public/manifest-signer-cert.pem"
+)
+
+add_library(
+  dagdds_capability_policy
+  plugins/access-control/capability_policy.c
+)
+target_include_directories(
+  dagdds_capability_policy
+  PUBLIC plugins/access-control
+)
+target_compile_options(
+  dagdds_capability_policy
+  PRIVATE -Wall -Wextra -Wpedantic
+)
+target_compile_definitions(
+  dagdds_capability_policy
+  PRIVATE _POSIX_C_SOURCE=200809L
+)
+
+add_executable(
+  dagdds_capability_policy_test
+  tests/capability_policy_test.c
+)
+target_link_libraries(
+  dagdds_capability_policy_test
+  PRIVATE dagdds_capability_policy
+)
+target_compile_options(
+  dagdds_capability_policy_test
+  PRIVATE -Wall -Wextra -Wpedantic
+)
+target_compile_definitions(
+  dagdds_capability_policy_test
+  PRIVATE _POSIX_C_SOURCE=200809L
+)
+add_test(NAME capability_policy COMMAND dagdds_capability_policy_test)
+
+if(UNIX)
+  add_library(
+    dagdds_access_control MODULE
+    plugins/access-control/dagdds_access_control.c
+  )
+  target_link_libraries(
+    dagdds_access_control
+    PRIVATE dagdds_capability_policy CycloneDDS::ddsc Threads::Threads
+            ${CMAKE_DL_LIBS}
+  )
+  target_compile_options(
+    dagdds_access_control
+    PRIVATE -Wall -Wextra -Wpedantic
+  )
+  target_compile_definitions(
+    dagdds_access_control
+    PRIVATE _POSIX_C_SOURCE=200809L
+  )
+  set_target_properties(
+    dagdds_access_control
+    PROPERTIES PREFIX "lib" OUTPUT_NAME "dagdds_access_control"
+  )
+endif()
 
 add_library(
   dagdds_permit_issuer

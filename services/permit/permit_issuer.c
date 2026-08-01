@@ -209,7 +209,11 @@ dagdds_permit_status_t dagdds_permit_issue(
         claims->graph_epoch == 0U ||
         !valid_digest(claims->provenance_digest) ||
         claims->issued_at < 0 ||
-        claims->expires_at <= claims->issued_at) {
+        claims->expires_at <= claims->issued_at ||
+        !valid_digest(claims->participant_fingerprint) ||
+        !valid_digest(claims->resource_digest) ||
+        !valid_token(claims->audience) ||
+        !valid_token(claims->partition)) {
         return DAGDDS_PERMIT_INVALID_CLAIM;
     }
 
@@ -226,7 +230,12 @@ dagdds_permit_status_t dagdds_permit_issue(
         "\"graph_epoch\":%llu,"
         "\"provenance_digest\":\"%s\","
         "\"issued_at\":%lld,"
-        "\"expires_at\":%lld}\n",
+        "\"expires_at\":%lld,"
+        "\"participant_fingerprint\":\"%s\","
+        "\"resource_digest\":\"%s\","
+        "\"audience\":\"%s\","
+        "\"domain_id\":%u,"
+        "\"partition\":\"%s\"}\n",
         claims->request_id,
         claims->asset_id,
         claims->subject,
@@ -235,7 +244,12 @@ dagdds_permit_status_t dagdds_permit_issue(
         (unsigned long long)claims->graph_epoch,
         claims->provenance_digest,
         (long long)claims->issued_at,
-        (long long)claims->expires_at);
+        (long long)claims->expires_at,
+        claims->participant_fingerprint,
+        claims->resource_digest,
+        claims->audience,
+        claims->domain_id,
+        claims->partition);
 
     if (payload_length < 0 ||
         (size_t)payload_length >= sizeof(payload) ||

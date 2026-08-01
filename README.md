@@ -56,4 +56,14 @@ Permit issuance changes the authorization decision to `allowed=true` only after 
 
 Security and Plant now maintain persistent, fail-closed revocation state with monotonic graph epochs. Plant also maintains a synchronized consumed-permit ledger and rejects reuse of either a permit or request identifier after restart. Cross-VM tests demonstrate fresh-permit acceptance, replay rejection, epoch-2 revocation propagation, and denial of control after revoking the Vendor control edge.
 
-The next implementation phase adds exact command-payload binding, authenticated state replication and rollback protection, and custom DDS AccessControl enforcement.
+The authorization service now consumes an exact-signer-verified CMS grant
+bundle rather than constructing the running-case graph internally. It derives
+an edge-to-authorization reverse dependency index for incremental revocation
+processing. Signed permits additionally bind the participant certificate
+fingerprint, exact DDS resource-set digest, audience, domain, and partition.
+A Cyclone DDS AccessControl wrapper retains standard governance and permissions
+checks and adds fail-closed capability-state admission for protected endpoints.
+
+The next phase is experimental evaluation: incremental versus full graph
+recomputation, permit and endpoint-admission latency, revocation convergence,
+resource consumption, and adversarial false-accept and false-reject testing.

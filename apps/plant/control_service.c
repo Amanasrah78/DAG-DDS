@@ -259,15 +259,22 @@ int main(int argc, char **argv)
                         break;
                     }
                     const dagdds_permit_expectation_t expected = {
-                        decision.permit_id,
-                        authorization_request.request_id,
-                        command.asset_id,
-                        "dagdds-vendor",
-                        command.operation,
-                        DAGDDS_MANIFEST_EXPECTED_DIGEST,
-                        revocation_state.graph_epoch,
-                        decision.provenance_digest,
-                        (int64_t)time(NULL)
+                        .permit_id = decision.permit_id,
+                        .request_id = authorization_request.request_id,
+                        .asset_id = command.asset_id,
+                        .subject = "dagdds-vendor",
+                        .operation = command.operation,
+                        .manifest_digest = DAGDDS_MANIFEST_EXPECTED_DIGEST,
+                        .graph_epoch = revocation_state.graph_epoch,
+                        .provenance_digest = decision.provenance_digest,
+                        .current_time = (int64_t)time(NULL),
+                        .participant_fingerprint =
+                            "4de370d8380656896e59aec786a6e6010cf46841a91a0764bc887f34618d9c70",
+                        .resource_digest =
+                            "5e1c151a15d200a6bb1c2a8adf4f08ec6e528d7acd13fa42f04b88a64515165d",
+                        .audience = "dagdds-plant",
+                        .domain_id = 0U,
+                        .partition = DAGDDS_PARTITION
                     };
                     verify_status = dagdds_permit_verify_base64(
                         decision.permit_cms_base64,

@@ -25,6 +25,11 @@ typedef struct {
     uint64_t graph_epoch;
     const char *provenance_digest;
     int64_t current_time;
+    const char *participant_fingerprint;
+    const char *resource_digest;
+    const char *audience;
+    uint32_t domain_id;
+    const char *partition;
 } dagdds_permit_expectation_t;
 
 dagdds_permit_verify_status_t dagdds_permit_verify_base64(

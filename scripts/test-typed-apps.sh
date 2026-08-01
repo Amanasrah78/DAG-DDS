@@ -34,6 +34,7 @@ deploy_and_build()
     config \
     schemas/dagdds_types.idl \
     apps \
+    plugins \
     services \
     tests \
     tools |
@@ -82,12 +83,12 @@ run_pair()
   local server_pid
 
   if [[ "$server_host" == "dagdds-security" ]]; then
-    server_environment="DAGDDS_REVOCATION_STATE=$security_revocation_state"
+    server_environment="DAGDDS_REVOCATION_STATE=$security_revocation_state DAGDDS_SIGNED_GRANT_BUNDLE=$remote_root/config/grants/grant-bundle.p7s"
   elif [[ "$server_host" == "dagdds-plant" ]]; then
     server_environment="DAGDDS_REVOCATION_STATE=$plant_revocation_state DAGDDS_REPLAY_STATE=$plant_replay_state"
   fi
   if [[ "$client_host" == "dagdds-security" ]]; then
-    client_environment="DAGDDS_REVOCATION_STATE=$security_revocation_state"
+    client_environment="DAGDDS_REVOCATION_STATE=$security_revocation_state DAGDDS_SIGNED_GRANT_BUNDLE=$remote_root/config/grants/grant-bundle.p7s"
   elif [[ "$client_host" == "dagdds-plant" ]]; then
     client_environment="DAGDDS_REVOCATION_STATE=$plant_revocation_state DAGDDS_REPLAY_STATE=$plant_replay_state"
   fi
@@ -156,6 +157,7 @@ run_control_with_authorization()
   ssh -o BatchMode=yes -o ConnectTimeout=5 dagdds-security "
     source /etc/profile.d/cyclonedds.sh
     export DAGDDS_REVOCATION_STATE='$security_revocation_state'
+    export DAGDDS_SIGNED_GRANT_BUNDLE='$remote_root/config/grants/grant-bundle.p7s'
     CYCLONEDDS_URI='$cyclonedds_uri' \
       timeout 35s '$remote_root/build/dagdds_security' --count 1
   " >"$security_log" 2>&1 &
@@ -200,7 +202,7 @@ run_replay_test()
   local security_pid plant_pid
 
   echo "===== persistent permit replay protection ====="
-  ssh dagdds-security "source /etc/profile.d/cyclonedds.sh; export DAGDDS_REVOCATION_STATE='$security_revocation_state'; CYCLONEDDS_URI='$cyclonedds_uri' timeout 45s '$remote_root/build/dagdds_security' --count 2" >"$security_log" 2>&1 &
+  ssh dagdds-security "source /etc/profile.d/cyclonedds.sh; export DAGDDS_REVOCATION_STATE='$security_revocation_state'; export DAGDDS_SIGNED_GRANT_BUNDLE='$remote_root/config/grants/grant-bundle.p7s'; CYCLONEDDS_URI='$cyclonedds_uri' timeout 45s '$remote_root/build/dagdds_security' --count 2" >"$security_log" 2>&1 &
   security_pid=$!
   ssh dagdds-plant "source /etc/profile.d/cyclonedds.sh; export DAGDDS_REVOCATION_STATE='$plant_revocation_state'; export DAGDDS_REPLAY_STATE='$plant_replay_state'; CYCLONEDDS_URI='$cyclonedds_uri' timeout 45s '$remote_root/build/dagdds_plant_control_service' --count 2" >"$plant_log" 2>&1 &
   plant_pid=$!
@@ -222,7 +224,7 @@ run_revoked_control_test()
   local security_pid plant_pid
 
   echo "===== graph-epoch revocation enforcement ====="
-  ssh dagdds-security "source /etc/profile.d/cyclonedds.sh; export DAGDDS_REVOCATION_STATE='$security_revocation_state'; CYCLONEDDS_URI='$cyclonedds_uri' timeout 35s '$remote_root/build/dagdds_security' --count 1" >"$security_log" 2>&1 &
+  ssh dagdds-security "source /etc/profile.d/cyclonedds.sh; export DAGDDS_REVOCATION_STATE='$security_revocation_state'; export DAGDDS_SIGNED_GRANT_BUNDLE='$remote_root/config/grants/grant-bundle.p7s'; CYCLONEDDS_URI='$cyclonedds_uri' timeout 35s '$remote_root/build/dagdds_security' --count 1" >"$security_log" 2>&1 &
   security_pid=$!
   ssh dagdds-plant "source /etc/profile.d/cyclonedds.sh; export DAGDDS_REVOCATION_STATE='$plant_revocation_state'; export DAGDDS_REPLAY_STATE='$plant_replay_state'; CYCLONEDDS_URI='$cyclonedds_uri' timeout 35s '$remote_root/build/dagdds_plant_control_service' --count 1" >"$plant_log" 2>&1 &
   plant_pid=$!
