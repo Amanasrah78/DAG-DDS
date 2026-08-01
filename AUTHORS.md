@@ -3,8 +3,6 @@
 DAG-DDS and its associated manuscript are authored by:
 
 - Ahmed Manasrah, Department of Computer Science, Yarmouk University, Irbid, Jordan.
-- Thair Khdour, Higher Colleges of Technology, United Arab Emirates.
-- Tariq Alsboui, Department of Computer Science, Edge Hill University, Ormskirk, United Kingdom.
 
 ORCID identifiers have not yet been supplied. They should be added to `CITATION.cff` only after each author confirms the identifier associated with their name.
 
