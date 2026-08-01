@@ -22,10 +22,11 @@ Security service never invokes that loader.
 ## Reverse dependency index
 
 `dependency_index.c` derives an inverted edge-to-binding index from every
-minimal support family. A revoked edge identifies only the authorization
-bindings whose supports contain that edge. The signed production bundle test
-shows that revoking `grant-operator-diagnose` marks the diagnostic binding but
-not the independent control binding. Full recomputation remains the reference
+minimal support family. The Security service verifies the grant bundle and
+builds this index once at startup. It then retains the support families across
+requests. A monotonic revocation update queries only newly revoked edges and
+recomputes only the affected bindings. Rewritten sets, removed revocations,
+and inconsistent epochs fail closed. Full recomputation remains the reference
 oracle for experimental equivalence tests.
 
 ## Exact permit binding
@@ -46,18 +47,33 @@ when its CMS signature is otherwise valid.
 
 `libdagdds_access_control.so` is an external Cyclone DDS 11.0.1 AccessControl
 plugin. It initializes the standard `dds_security_ac` implementation and
-interposes protected endpoint-creation checks. Standard governance and
-permissions checks must pass first. The DAG-DDS check then requires a verified
-capability-state entry matching the exact domain, partition, direction, topic,
-graph epoch, and expiry time. Missing, malformed, stale, or nonmatching state
-fails closed.
+interposes protected endpoint-creation and remote-endpoint checks. Standard
+governance and permissions checks must pass first. For a remote endpoint, the
+wrapper hashes the identity certificate carried by Cyclone DDS's authenticated
+peer-credential token and associates that fingerprint with the returned
+permissions handle. The DAG-DDS check then requires a verified capability
+entry matching that fingerprint, domain, partition, direction, topic, graph
+epoch, and expiry time. Missing, malformed, stale, or nonmatching state fails
+closed.
+
+Plant writes capability state only after independent CMS verification,
+semantic binding checks, graph-epoch checks, and persistent replay consumption
+all succeed. The write uses a mode-0600 temporary file, `fsync`, and atomic
+rename. Revocation processing atomically replaces the state with an empty
+policy at the new epoch.
 
 The runtime smoke tests establish both sides of the enforcement decision:
 
 1. a protected endpoint is rejected when capability state is absent;
-2. the exact endpoint is admitted when a valid matching entry is present;
-3. a wrong partition and an expired entry are rejected by unit tests;
-4. an ordinary secure participant remains compatible with the wrapper.
+2. a verified permit installs state and the exact protected control workflow
+   is admitted through the wrapper;
+3. the Vendor certificate fingerprint observed in the authenticated DDS
+   handshake is required by the remote-writer check;
+4. substituting the Security fingerprint in the Vendor capability causes the
+   authenticated Vendor writer to be rejected;
+5. wrong partitions, wrong fingerprints, stale epochs, and expired entries
+   are rejected by tests;
+6. an ordinary secure participant remains compatible with the wrapper.
 
 The plugin is an endpoint-admission mechanism. DDS Security's AccessControl SPI
 does not inspect arbitrary application sample fields. Therefore, an
@@ -68,10 +84,13 @@ inspection.
 ## Reproducible validation
 
 `scripts/test-typed-apps.sh` builds all targets on Plant, Vendor, and Security,
-runs all unit tests, and executes the secure typed workflows. It verifies the
-signed graph at runtime, issues exact-bound permits, accepts a fresh permit,
-rejects replay, propagates a revocation to graph epoch 2, and denies subsequent
-control authorization.
+runs all unit tests, and executes the secure typed workflows. It first checks
+that the deployed participant certificates match the committed RSA-2048
+fingerprint records. It verifies the signed graph at runtime, issues
+exact-bound permits, atomically installs a fresh capability, exercises the
+custom plugin, rejects participant substitution and replay, and propagates a
+revocation to graph epoch 2. The same running Security process reports one
+affected binding recomputed and denies the subsequent control authorization.
 
 The result phase must additionally measure incremental update cost against
 full recomputation, endpoint-admission latency, permit verification latency,

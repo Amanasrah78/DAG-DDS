@@ -280,35 +280,41 @@ dagdds_authorization_status_t dagdds_authorization_evaluate_bundle(
             revoked_edge_count,
             &active);
     }
-
-    if (graph_status == DAGDDS_GRAPH_OK &&
-        !compute_provenance_digest(
-            asset_id,
-            subject,
-            operation,
-            supports,
-            revoked_edge_ids,
-            revoked_edge_count,
-            graph_epoch,
-            active,
-            result->provenance_digest)) {
+    if (graph_status != DAGDDS_GRAPH_OK) {
         result->graph_status = graph_status;
         free(supports);
-        return DAGDDS_AUTHORIZATION_PROVENANCE_ERROR;
-    }
-
-    result->graph_status = graph_status;
-
-    if (graph_status == DAGDDS_GRAPH_OK) {
-        result->graph_supported = active;
-    }
-
-    free(supports);
-
-    if (graph_status != DAGDDS_GRAPH_OK) {
         return DAGDDS_AUTHORIZATION_GRAPH_ERROR;
     }
+    dagdds_authorization_status_t status =
+        dagdds_authorization_result_from_supports(
+            asset_id, subject, operation, supports,
+            revoked_edge_ids, revoked_edge_count, graph_epoch,
+            active, result);
+    free(supports);
+    return status;
+}
 
+dagdds_authorization_status_t dagdds_authorization_result_from_supports(
+    const char *asset_id, const char *subject, const char *operation,
+    const dagdds_support_family_t *supports,
+    const char *const revoked_edge_ids[], size_t revoked_edge_count,
+    uint64_t graph_epoch, bool active,
+    dagdds_authorization_evaluation_t *result)
+{
+    if (asset_id == NULL || subject == NULL || operation == NULL ||
+        supports == NULL || result == NULL || graph_epoch == 0U ||
+        (revoked_edge_count > 0U && revoked_edge_ids == NULL))
+        return DAGDDS_AUTHORIZATION_INVALID_ARGUMENT;
+    memset(result, 0, sizeof(*result));
+    result->graph_epoch = graph_epoch;
+    result->graph_status = DAGDDS_GRAPH_OK;
+    result->graph_supported = active;
+    result->minimal_support_count = supports->support_count;
+    if (!compute_provenance_digest(
+            asset_id, subject, operation, supports, revoked_edge_ids,
+            revoked_edge_count, graph_epoch, active,
+            result->provenance_digest))
+        return DAGDDS_AUTHORIZATION_PROVENANCE_ERROR;
     return DAGDDS_AUTHORIZATION_OK;
 }
 

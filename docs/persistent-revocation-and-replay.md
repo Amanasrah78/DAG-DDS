@@ -29,4 +29,10 @@ The cross-VM suite establishes four relevant observations:
 
 The explicit implementation limits are 128 revocations and 1,024 consumed permit/request pairs. Exceeding a limit fails closed. The files are suitable for the bounded research prototype, not an unbounded production history. Compaction, authenticated state replication, crash-injection measurements, rollback-resistant storage, and a signed administrative revocation-command interface remain future work.
 
-The permit is still bound to the request, asset, subject, operation, manifest, graph epoch, provenance, and lifetime. It is not yet bound to the exact control payload digest. Payload binding and the custom DDS AccessControl enforcement plugin remain separate phases.
+The permit is bound to the request, asset, subject, operation, manifest, graph
+epoch, provenance, participant certificate fingerprint, exact DDS resource-set
+digest, audience, domain, partition, and lifetime. The verified permit is also
+installed as capability state consumed by the custom DDS AccessControl plugin.
+The current running case does not bind the permit to the arbitrary control
+payload bytes because Cyclone DDS's endpoint AccessControl SPI does not expose
+application sample fields.

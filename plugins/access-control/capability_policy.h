@@ -29,8 +29,12 @@ typedef struct {
 bool dagdds_capability_policy_load(
     const char *path, dagdds_capability_policy_t *policy);
 
+bool dagdds_capability_policy_save_atomic(
+    const char *path, const dagdds_capability_policy_t *policy);
+
 bool dagdds_capability_policy_allows(
     const dagdds_capability_policy_t *policy,
+    const char *participant_fingerprint,
     uint32_t domain_id, const char *partition, const char *direction,
     const char *topic, int64_t current_time);
 

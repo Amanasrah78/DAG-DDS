@@ -1,4 +1,5 @@
 #include "dependency_index.h"
+#include "authorization_runtime.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -64,6 +65,41 @@ int main(int argc, char *argv[])
               DAGDDS_GRAPH_OK);
         CHECK(affected[0]);
         CHECK(!affected[1]);
+        dagdds_authorization_runtime_t *runtime = NULL;
+        dagdds_authorization_evaluation_t incremental;
+        dagdds_authorization_evaluation_t complete;
+        size_t recomputed = 0U;
+        CHECK(dagdds_authorization_runtime_create(
+                  &bundle, NULL, 0U, 1U, &runtime) ==
+              DAGDDS_AUTHORIZATION_OK);
+        CHECK(dagdds_authorization_runtime_update(
+                  runtime, diagnostic_revocation, 1U, 2U,
+                  &recomputed) == DAGDDS_AUTHORIZATION_OK);
+        CHECK(recomputed == 1U);
+        {
+            const char *rewritten_revocation[] = {
+                "grant-vendor-control"
+            };
+            CHECK(dagdds_authorization_runtime_update(
+                      runtime, rewritten_revocation, 1U, 2U,
+                      &recomputed) ==
+                  DAGDDS_AUTHORIZATION_INVALID_ARGUMENT);
+            CHECK(dagdds_authorization_runtime_update(
+                      runtime, diagnostic_revocation, 1U, 1U,
+                      &recomputed) ==
+                  DAGDDS_AUTHORIZATION_INVALID_ARGUMENT);
+        }
+        CHECK(dagdds_authorization_runtime_evaluate(
+                  runtime, "compressor-7", "dagdds-plant", "diagnose",
+                  &incremental) == DAGDDS_AUTHORIZATION_OK);
+        CHECK(dagdds_authorization_evaluate_bundle(
+                  &bundle, "compressor-7", "dagdds-plant", "diagnose",
+                  diagnostic_revocation, 1U, 2U, &complete) ==
+              DAGDDS_AUTHORIZATION_OK);
+        CHECK(incremental.graph_supported == complete.graph_supported);
+        CHECK(strcmp(incremental.provenance_digest,
+                     complete.provenance_digest) == 0);
+        dagdds_authorization_runtime_free(runtime);
         if (argc == 5) {
             CHECK(dagdds_grant_bundle_verify_file(
                       argv[1], argv[2], argv[4], INT64_C(1785456000),

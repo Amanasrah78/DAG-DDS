@@ -48,6 +48,17 @@ dagdds_permit_verify_status_t dagdds_permit_verify_base64(
     const char *expected_signer_path,
     const dagdds_permit_expectation_t *expected)
 {
+    return dagdds_permit_verify_base64_ex(
+        cms_base64, manifest_ca_path, expected_signer_path,
+        expected, NULL);
+}
+
+dagdds_permit_verify_status_t dagdds_permit_verify_base64_ex(
+    const char *cms_base64, const char *manifest_ca_path,
+    const char *expected_signer_path,
+    const dagdds_permit_expectation_t *expected,
+    int64_t *verified_expires_at)
+{
     unsigned char *der = NULL;
     size_t encoded_length;
     int decoded_length;
@@ -69,6 +80,8 @@ dagdds_permit_verify_status_t dagdds_permit_verify_base64(
     int consumed = 0;
     dagdds_permit_verify_status_t status =
         DAGDDS_PERMIT_VERIFY_SIGNATURE_ERROR;
+
+    if (verified_expires_at != NULL) *verified_expires_at = 0;
 
     if (cms_base64 == NULL || manifest_ca_path == NULL ||
         expected_signer_path == NULL || expected == NULL ||
@@ -173,6 +186,8 @@ dagdds_permit_verify_status_t dagdds_permit_verify_base64(
         goto cleanup;
     }
     status = DAGDDS_PERMIT_VERIFY_OK;
+    if (verified_expires_at != NULL)
+        *verified_expires_at = (int64_t)expires_at;
 
 cleanup:
     sk_X509_free(signers);

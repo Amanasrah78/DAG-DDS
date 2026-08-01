@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "dagdds_types.h"
+#include "capability_policy.h"
 #include "revocation_store.h"
 
 #define DAGDDS_DOMAIN_ID 0
@@ -16,6 +17,8 @@
 #define DAGDDS_ASSET_ID "compressor-7"
 #define DAGDDS_REVOCATION_STATE_DEFAULT \
     "/var/lib/dagdds/revocation/plant.state"
+#define DAGDDS_CAPABILITY_STATE_DEFAULT \
+    "/var/lib/dagdds/capabilities/active.state"
 
 static const char *revocation_state_path(void)
 {
@@ -169,6 +172,19 @@ int main(void)
             if (status != DAGDDS_REVOCATION_OK || !changed) {
                 fprintf(stderr, "PLANT_EVENT_ERROR: revocation: %s\n",
                         dagdds_revocation_status_string(status));
+                return EXIT_FAILURE;
+            }
+            dagdds_capability_policy_t invalidated = {0};
+            const char *capability_path =
+                getenv("DAGDDS_CAPABILITY_STATE");
+            invalidated.graph_epoch = revocation.graph_epoch;
+            if (!dagdds_capability_policy_save_atomic(
+                    capability_path != NULL && capability_path[0] != '\0'
+                      ? capability_path
+                      : DAGDDS_CAPABILITY_STATE_DEFAULT,
+                    &invalidated)) {
+                fprintf(stderr,
+                        "PLANT_EVENT_ERROR: capability invalidation failed\n");
                 return EXIT_FAILURE;
             }
             printf("PLANT_REVOCATION_NOTICE: asset=%s revocation=%s "

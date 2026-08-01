@@ -8,7 +8,13 @@ cyclonedds_uri="file:///etc/cyclonedds/cyclonedds.xml"
 security_revocation_state="/tmp/dagdds-security-revocation.state"
 plant_revocation_state="/tmp/dagdds-plant-revocation.state"
 plant_replay_state="/tmp/dagdds-plant-replay.state"
+plant_capability_state="/tmp/dagdds-plant-capability.state"
+plant_fingerprint="2f775213894a6ee0279bceab1436c5462759697446bd7924f7137d489cc9f7d1"
+vendor_fingerprint="4fbc88a643b60a24a7bf865013f680cba7d2c889c7059ef73c6445920d44cf0e"
+security_fingerprint="542db5bd0f9168fa7fb3c37cf92e677200af4908f347acb3f0dda8d32cbec456"
 log_dir="$(mktemp -d)"
+live_security_log=""
+live_security_pid=""
 
 trap 'rm -rf -- "$log_dir"' EXIT
 
@@ -67,6 +73,19 @@ run_participant_smoke()
   "
 }
 
+check_participant_fingerprint()
+{
+  local host="$1"
+  local expected="$2"
+  local actual
+  actual="$(ssh "$host" "openssl x509 -in /etc/dagdds/security/identity/participant-cert.pem -noout -fingerprint -sha256" | cut -d= -f2 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+  if [[ "$actual" != "$expected" ]]; then
+    echo "${host}: FAIL: deployed participant fingerprint drift" >&2
+    return 1
+  fi
+  echo "${host}: participant fingerprint verified"
+}
+
 run_pair()
 {
   local label="$1"
@@ -85,12 +104,12 @@ run_pair()
   if [[ "$server_host" == "dagdds-security" ]]; then
     server_environment="DAGDDS_REVOCATION_STATE=$security_revocation_state DAGDDS_SIGNED_GRANT_BUNDLE=$remote_root/config/grants/grant-bundle.p7s"
   elif [[ "$server_host" == "dagdds-plant" ]]; then
-    server_environment="DAGDDS_REVOCATION_STATE=$plant_revocation_state DAGDDS_REPLAY_STATE=$plant_replay_state"
+    server_environment="DAGDDS_REVOCATION_STATE=$plant_revocation_state DAGDDS_REPLAY_STATE=$plant_replay_state DAGDDS_CAPABILITY_STATE=$plant_capability_state"
   fi
   if [[ "$client_host" == "dagdds-security" ]]; then
     client_environment="DAGDDS_REVOCATION_STATE=$security_revocation_state DAGDDS_SIGNED_GRANT_BUNDLE=$remote_root/config/grants/grant-bundle.p7s"
   elif [[ "$client_host" == "dagdds-plant" ]]; then
-    client_environment="DAGDDS_REVOCATION_STATE=$plant_revocation_state DAGDDS_REPLAY_STATE=$plant_replay_state"
+    client_environment="DAGDDS_REVOCATION_STATE=$plant_revocation_state DAGDDS_REPLAY_STATE=$plant_replay_state DAGDDS_CAPABILITY_STATE=$plant_capability_state"
   fi
 
   echo "===== ${label} ====="
@@ -167,6 +186,7 @@ run_control_with_authorization()
     source /etc/profile.d/cyclonedds.sh
     export DAGDDS_REVOCATION_STATE='$plant_revocation_state'
     export DAGDDS_REPLAY_STATE='$plant_replay_state'
+    export DAGDDS_CAPABILITY_STATE='$plant_capability_state'
     CYCLONEDDS_URI='$cyclonedds_uri' \
       timeout 35s '$remote_root/build/dagdds_plant_control_service' --count 1
   " >"$plant_log" 2>&1 &
@@ -190,7 +210,51 @@ run_control_with_authorization()
   grep -Fq 'accepted=true reason=signed permit validated' "$plant_log"
   grep -Fq 'permit_status=ok permit_issued=true final_allowed=true' \
     "$security_log"
+  ssh dagdds-plant "grep -Fq 'DAGDDS_ControlCommand' '$plant_capability_state'"
   echo "control with local permit validation: PASS"
+}
+
+run_control_with_access_control_plugin()
+{
+  local security_log="$log_dir/plugin-security.log"
+  local plant_log="$log_dir/plugin-plant.log"
+  local vendor_log="$log_dir/plugin-vendor.log"
+  local security_pid plant_pid
+
+  echo "===== permit-installed AccessControl enforcement ====="
+  ssh dagdds-security "source /etc/profile.d/cyclonedds.sh; export DAGDDS_REVOCATION_STATE='$security_revocation_state'; export DAGDDS_SIGNED_GRANT_BUNDLE='$remote_root/config/grants/grant-bundle.p7s'; CYCLONEDDS_URI='$cyclonedds_uri' timeout 35s '$remote_root/build/dagdds_security' --count 1" >"$security_log" 2>&1 &
+  security_pid=$!
+  ssh dagdds-plant "source /etc/profile.d/cyclonedds.sh; export DAGDDS_REVOCATION_STATE='$plant_revocation_state'; export DAGDDS_REPLAY_STATE='$plant_replay_state'; export DAGDDS_CAPABILITY_STATE='$plant_capability_state'; export DAGDDS_LOCAL_PARTICIPANT_FINGERPRINT='$plant_fingerprint'; export LD_LIBRARY_PATH='$remote_root/build':\${LD_LIBRARY_PATH:-}; CYCLONEDDS_URI='file://$remote_root/config/cyclonedds/plant-capability-secure.xml' timeout 35s '$remote_root/build/dagdds_plant_control_service' --count 1" >"$plant_log" 2>&1 &
+  plant_pid=$!
+  sleep 3
+  ssh dagdds-vendor "source /etc/profile.d/cyclonedds.sh; CYCLONEDDS_URI='$cyclonedds_uri' timeout 35s '$remote_root/build/dagdds_vendor_control_client'" >"$vendor_log" 2>&1
+  wait "$plant_pid"; wait "$security_pid"
+  cat "$vendor_log"; cat "$plant_log"; cat "$security_log"
+  grep -Fq 'accepted=true reason=signed permit validated and installed' "$vendor_log"
+  grep -Fq 'accepted=true reason=signed permit validated and installed' "$plant_log"
+  echo "permit-installed AccessControl enforcement: PASS"
+}
+
+run_participant_substitution_test()
+{
+  local plant_log="$log_dir/substitution-plant.log"
+  local vendor_log="$log_dir/substitution-vendor.log"
+  local plant_pid
+
+  echo "===== authenticated participant substitution rejection ====="
+  ssh dagdds-plant "cp '$plant_capability_state' '$plant_capability_state.valid'; sed 's/$vendor_fingerprint/$security_fingerprint/g' '$plant_capability_state.valid' >'$plant_capability_state.tmp-test'; chmod 600 '$plant_capability_state.tmp-test'; mv '$plant_capability_state.tmp-test' '$plant_capability_state'"
+  ssh dagdds-plant "source /etc/profile.d/cyclonedds.sh; export DAGDDS_REVOCATION_STATE='$plant_revocation_state'; export DAGDDS_REPLAY_STATE='$plant_replay_state'; export DAGDDS_CAPABILITY_STATE='$plant_capability_state'; export DAGDDS_LOCAL_PARTICIPANT_FINGERPRINT='$plant_fingerprint'; export LD_LIBRARY_PATH='$remote_root/build':\${LD_LIBRARY_PATH:-}; CYCLONEDDS_URI='file://$remote_root/config/cyclonedds/plant-capability-secure.xml' timeout 12s '$remote_root/build/dagdds_plant_control_service' --count 1" >"$plant_log" 2>&1 &
+  plant_pid=$!
+  sleep 3
+  if ssh dagdds-vendor "source /etc/profile.d/cyclonedds.sh; CYCLONEDDS_URI='$cyclonedds_uri' timeout 8s '$remote_root/build/dagdds_vendor_control_client'" >"$vendor_log" 2>&1; then
+    echo "participant substitution: FAIL: mismatched identity communicated" >&2
+    return 1
+  fi
+  wait "$plant_pid" || true
+  ssh dagdds-plant "mv '$plant_capability_state.valid' '$plant_capability_state'"
+  cat "$vendor_log"; cat "$plant_log"
+  grep -Fq "DAGDDS_AC_DENY: remote writer capability mismatch fingerprint=$vendor_fingerprint topic=DAGDDS_ControlCommand" "$plant_log"
+  echo "authenticated participant substitution rejection: PASS"
 }
 
 run_replay_test()
@@ -204,7 +268,7 @@ run_replay_test()
   echo "===== persistent permit replay protection ====="
   ssh dagdds-security "source /etc/profile.d/cyclonedds.sh; export DAGDDS_REVOCATION_STATE='$security_revocation_state'; export DAGDDS_SIGNED_GRANT_BUNDLE='$remote_root/config/grants/grant-bundle.p7s'; CYCLONEDDS_URI='$cyclonedds_uri' timeout 45s '$remote_root/build/dagdds_security' --count 2" >"$security_log" 2>&1 &
   security_pid=$!
-  ssh dagdds-plant "source /etc/profile.d/cyclonedds.sh; export DAGDDS_REVOCATION_STATE='$plant_revocation_state'; export DAGDDS_REPLAY_STATE='$plant_replay_state'; CYCLONEDDS_URI='$cyclonedds_uri' timeout 45s '$remote_root/build/dagdds_plant_control_service' --count 2" >"$plant_log" 2>&1 &
+  ssh dagdds-plant "source /etc/profile.d/cyclonedds.sh; export DAGDDS_REVOCATION_STATE='$plant_revocation_state'; export DAGDDS_REPLAY_STATE='$plant_replay_state'; export DAGDDS_CAPABILITY_STATE='$plant_capability_state'; CYCLONEDDS_URI='$cyclonedds_uri' timeout 45s '$remote_root/build/dagdds_plant_control_service' --count 2" >"$plant_log" 2>&1 &
   plant_pid=$!
   sleep 3
   ssh dagdds-vendor "source /etc/profile.d/cyclonedds.sh; CYCLONEDDS_URI='$cyclonedds_uri' timeout 35s '$remote_root/build/dagdds_vendor_control_client' --command-id replay-control-001" >"$first_log" 2>&1
@@ -218,30 +282,29 @@ run_replay_test()
 
 run_revoked_control_test()
 {
-  local security_log="$log_dir/revoked-security.log"
   local plant_log="$log_dir/revoked-plant.log"
   local vendor_log="$log_dir/revoked-vendor.log"
-  local security_pid plant_pid
+  local plant_pid
 
   echo "===== graph-epoch revocation enforcement ====="
-  ssh dagdds-security "source /etc/profile.d/cyclonedds.sh; export DAGDDS_REVOCATION_STATE='$security_revocation_state'; export DAGDDS_SIGNED_GRANT_BUNDLE='$remote_root/config/grants/grant-bundle.p7s'; CYCLONEDDS_URI='$cyclonedds_uri' timeout 35s '$remote_root/build/dagdds_security' --count 1" >"$security_log" 2>&1 &
-  security_pid=$!
-  ssh dagdds-plant "source /etc/profile.d/cyclonedds.sh; export DAGDDS_REVOCATION_STATE='$plant_revocation_state'; export DAGDDS_REPLAY_STATE='$plant_replay_state'; CYCLONEDDS_URI='$cyclonedds_uri' timeout 35s '$remote_root/build/dagdds_plant_control_service' --count 1" >"$plant_log" 2>&1 &
+  ssh dagdds-plant "source /etc/profile.d/cyclonedds.sh; export DAGDDS_REVOCATION_STATE='$plant_revocation_state'; export DAGDDS_REPLAY_STATE='$plant_replay_state'; export DAGDDS_CAPABILITY_STATE='$plant_capability_state'; CYCLONEDDS_URI='$cyclonedds_uri' timeout 35s '$remote_root/build/dagdds_plant_control_service' --count 1" >"$plant_log" 2>&1 &
   plant_pid=$!
   sleep 3
   ssh dagdds-vendor "source /etc/profile.d/cyclonedds.sh; CYCLONEDDS_URI='$cyclonedds_uri' timeout 35s '$remote_root/build/dagdds_vendor_control_client' --expect-denied" >"$vendor_log" 2>&1
-  wait "$plant_pid"; wait "$security_pid"
-  cat "$vendor_log"; cat "$plant_log"; cat "$security_log"
+  wait "$plant_pid"; wait "$live_security_pid"
+  cat "$vendor_log"; cat "$plant_log"; cat "$live_security_log"
   grep -Fq 'accepted=false' "$vendor_log"
-  grep -Fq 'revoked_edges=1 graph_supported=false' "$security_log"
-  grep -Fq 'graph_epoch=2' "$security_log"
+  grep -Fq 'revoked_edges=1' "$live_security_log"
+  grep -Fq 'recomputed_bindings=1' "$live_security_log"
+  grep -Fq 'graph_supported=false' "$live_security_log"
+  grep -Fq 'graph_epoch=2' "$live_security_log"
   echo "graph-epoch revocation enforcement: PASS"
 }
 
 reset_runtime_state()
 {
   ssh dagdds-security "rm -f '$security_revocation_state' '$security_revocation_state.lock'"
-  ssh dagdds-plant "rm -f '$plant_revocation_state' '$plant_revocation_state.lock' '$plant_replay_state' '$plant_replay_state.lock'"
+  ssh dagdds-plant "rm -f '$plant_revocation_state' '$plant_revocation_state.lock' '$plant_replay_state' '$plant_replay_state.lock' '$plant_capability_state' '$plant_capability_state.tmp.'*"
 }
 
 echo "===== manifest source integrity ====="
@@ -253,6 +316,10 @@ echo "===== signed manifest verification ====="
 for host in "${hosts[@]}"; do
   deploy_and_build "$host"
 done
+
+check_participant_fingerprint dagdds-plant "$plant_fingerprint"
+check_participant_fingerprint dagdds-vendor "$vendor_fingerprint"
+check_participant_fingerprint dagdds-security "$security_fingerprint"
 
 reset_runtime_state
 
@@ -309,7 +376,16 @@ echo "permit artifact: PASS"
 
 run_control_with_authorization
 
+run_control_with_access_control_plugin
+
+run_participant_substitution_test
+
 run_replay_test
+
+live_security_log="$log_dir/live-revocation-security.log"
+ssh dagdds-security "source /etc/profile.d/cyclonedds.sh; export DAGDDS_REVOCATION_STATE='$security_revocation_state'; export DAGDDS_SIGNED_GRANT_BUNDLE='$remote_root/config/grants/grant-bundle.p7s'; CYCLONEDDS_URI='$cyclonedds_uri' timeout 45s '$remote_root/build/dagdds_security' --count 1" >"$live_security_log" 2>&1 &
+live_security_pid=$!
+sleep 2
 
 run_pair \
   events \

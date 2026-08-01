@@ -3,6 +3,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 static size_t split(char *line, char *fields[], size_t capacity)
 {
@@ -95,16 +98,21 @@ invalid:
 }
 
 bool dagdds_capability_policy_allows(
-    const dagdds_capability_policy_t *policy, uint32_t domain_id,
+    const dagdds_capability_policy_t *policy,
+    const char *participant_fingerprint, uint32_t domain_id,
     const char *partition, const char *direction, const char *topic,
     int64_t current_time)
 {
     size_t index;
-    if (policy == NULL || partition == NULL || direction == NULL ||
+    if (policy == NULL || participant_fingerprint == NULL ||
+        strlen(participant_fingerprint) != 64U || partition == NULL ||
+        direction == NULL ||
         topic == NULL || current_time < 0) return false;
     for (index = 0U; index < policy->entry_count; ++index) {
         const dagdds_capability_entry_t *entry = &policy->entries[index];
         if (entry->graph_epoch == policy->graph_epoch &&
+            strcmp(entry->participant_fingerprint,
+                   participant_fingerprint) == 0 &&
             entry->domain_id == domain_id &&
             entry->expires_at > current_time &&
             strcmp(entry->partition, partition) == 0 &&
@@ -112,4 +120,55 @@ bool dagdds_capability_policy_allows(
             strcmp(entry->topic, topic) == 0) return true;
     }
     return false;
+}
+
+bool dagdds_capability_policy_save_atomic(
+    const char *path, const dagdds_capability_policy_t *policy)
+{
+    char temporary[1024];
+    int descriptor = -1;
+    FILE *output = NULL;
+    size_t index;
+    bool valid = false;
+    if (path == NULL || path[0] == '\0' || policy == NULL ||
+        policy->graph_epoch == 0U ||
+        policy->entry_count > DAGDDS_CAPABILITY_MAX_ENTRIES ||
+        snprintf(temporary, sizeof(temporary), "%s.tmp.%ld", path,
+                 (long)getpid()) < 0 || strlen(path) + 32U >= sizeof(temporary))
+        return false;
+    descriptor = open(temporary, O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR);
+    if (descriptor < 0 || (output = fdopen(descriptor, "w")) == NULL)
+        goto cleanup;
+    descriptor = -1;
+    if (fprintf(output, "DAGDDS-VERIFIED-CAPABILITY-STATE-V1\n"
+                        "graph_epoch=%llu\n",
+                (unsigned long long)policy->graph_epoch) < 0)
+        goto cleanup;
+    for (index = 0U; index < policy->entry_count; ++index) {
+        const dagdds_capability_entry_t *entry = &policy->entries[index];
+        if (entry->graph_epoch != policy->graph_epoch ||
+            strlen(entry->participant_fingerprint) != 64U ||
+            strlen(entry->resource_digest) != 64U ||
+            fprintf(output,
+                "capability|%s|%s|%u|%s|%s|%s|%s|%llu|%lld\n",
+                entry->subject, entry->participant_fingerprint,
+                entry->domain_id, entry->partition, entry->direction,
+                entry->topic, entry->resource_digest,
+                (unsigned long long)entry->graph_epoch,
+                (long long)entry->expires_at) < 0)
+            goto cleanup;
+    }
+    if (fflush(output) != 0 || fsync(fileno(output)) != 0 ||
+        fclose(output) != 0) {
+        output = NULL;
+        goto cleanup;
+    }
+    output = NULL;
+    if (rename(temporary, path) != 0) goto cleanup;
+    valid = true;
+cleanup:
+    if (output != NULL) fclose(output);
+    else if (descriptor >= 0) close(descriptor);
+    if (!valid) unlink(temporary);
+    return valid;
 }

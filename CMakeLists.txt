@@ -89,6 +89,7 @@ add_library(
   services/graph-authority/authorization_engine.c
   services/graph-authority/grant_bundle.c
   services/graph-authority/dependency_index.c
+  services/graph-authority/authorization_runtime.c
 )
 target_include_directories(
   dagdds_delegation_graph
@@ -206,7 +207,8 @@ if(UNIX)
   )
   target_link_libraries(
     dagdds_access_control
-    PRIVATE dagdds_capability_policy CycloneDDS::ddsc Threads::Threads
+    PRIVATE dagdds_capability_policy CycloneDDS::ddsc OpenSSL::Crypto
+            Threads::Threads
             ${CMAKE_DL_LIBS}
   )
   target_compile_options(
@@ -350,7 +352,8 @@ add_executable(
 )
 target_link_libraries(
   dagdds_plant_event_client
-  PRIVATE dagdds_revocation_state dagdds_types CycloneDDS::ddsc
+  PRIVATE dagdds_revocation_state dagdds_capability_policy
+          dagdds_types CycloneDDS::ddsc
 )
 
 add_executable(
@@ -369,7 +372,7 @@ add_executable(
 target_link_libraries(
   dagdds_plant_control_service
   PRIVATE dagdds_permit_verifier dagdds_revocation_state
-          dagdds_types CycloneDDS::ddsc
+          dagdds_capability_policy dagdds_types CycloneDDS::ddsc
 )
 
 add_executable(

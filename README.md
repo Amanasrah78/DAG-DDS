@@ -63,6 +63,11 @@ processing. Signed permits additionally bind the participant certificate
 fingerprint, exact DDS resource-set digest, audience, domain, and partition.
 A Cyclone DDS AccessControl wrapper retains standard governance and permissions
 checks and adds fail-closed capability-state admission for protected endpoints.
+Plant installs this state atomically only after permit verification and replay
+consumption. Remote admission is bound to the participant certificate observed
+in the authenticated DDS handshake, not to a caller-supplied subject string.
+The Security service retains its verified graph and reverse dependency index;
+a live epoch-2 revocation recomputes only the affected control binding.
 
 The next phase is experimental evaluation: incremental versus full graph
 recomputation, permit and endpoint-admission latency, revocation convergence,
