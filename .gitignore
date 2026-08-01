@@ -46,3 +46,4 @@ results/
 !config/security/public/permissions-ca-cert.pem
 !config/security/public/manifest-ca-cert.pem
 !config/security/public/manifest-signer-cert.pem
+!config/security/public/permit-signer-cert.pem
