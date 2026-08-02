@@ -79,6 +79,11 @@ verification with 1, 2, 4, 8, and 16 concurrent requesters or workers. The
 method, aggregate results, limitations, and reproduction commands are recorded
 in `docs/concurrent-load-evaluation.md`.
 
+An open-loop saturation campaign compares the DDS Security baseline with the
+custom access-control plugin at 5,000--25,000 offered operations/s. Its
+randomized 30-repetition protocol, aggregate results, limitations, and
+reproduction commands are recorded in `docs/saturation-evaluation.md`.
+
 ## Citation and authorship
 
 Use `CITATION.cff` when citing the software. The academic author and affiliation
