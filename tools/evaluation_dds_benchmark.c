@@ -80,6 +80,7 @@ int main(int argc, char **argv)
     require_entity(subscriber, "subscriber");
     qos = dds_create_qos();
     dds_qset_reliability(qos, DDS_RELIABILITY_RELIABLE, DDS_SECS(5));
+    dds_qset_history(qos, DDS_HISTORY_KEEP_ALL, 0);
     writer = dds_create_writer(
         publisher, requester ? command_topic : ack_topic, qos, NULL);
     reader = dds_create_reader(

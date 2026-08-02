@@ -74,6 +74,11 @@ recomputation, permit processing, endpoint admission, DDS round-trip latency,
 resource consumption, and revocation convergence. The fixed protocol and claim
 boundary are documented in `docs/evaluation-protocol.md`.
 
+Concurrent-load campaigns additionally cover secure DDS round trips and permit
+verification with 1, 2, 4, 8, and 16 concurrent requesters or workers. The
+method, aggregate results, limitations, and reproduction commands are recorded
+in `docs/concurrent-load-evaluation.md`.
+
 ## Citation and authorship
 
 Use `CITATION.cff` when citing the software. The academic author and affiliation

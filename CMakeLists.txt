@@ -346,6 +346,23 @@ target_compile_options(
 )
 
 add_executable(
+  dagdds_evaluation_concurrency_benchmark
+  tools/evaluation_concurrency_benchmark.c
+)
+target_link_libraries(
+  dagdds_evaluation_concurrency_benchmark
+  PRIVATE dagdds_types CycloneDDS::ddsc Threads::Threads
+)
+target_compile_options(
+  dagdds_evaluation_concurrency_benchmark
+  PRIVATE -Wall -Wextra -Wpedantic
+)
+target_compile_definitions(
+  dagdds_evaluation_concurrency_benchmark
+  PRIVATE _POSIX_C_SOURCE=200809L
+)
+
+add_executable(
   dagdds_security_participant_smoke
   tests/security_participant_smoke.c
 )
