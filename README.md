@@ -84,6 +84,11 @@ custom access-control plugin at 5,000--25,000 offered operations/s. Its
 randomized 30-repetition protocol, aggregate results, limitations, and
 reproduction commands are recorded in `docs/saturation-evaluation.md`.
 
+The complete evaluated source and all sanitized measurement campaigns are
+archived together in the immutable `dagdds-paper-v1.1` GitHub release. Its
+layout, checksums, reproduction entry points, and claim boundary are documented
+in `docs/reproducibility-artifact.md`.
+
 ## Citation and authorship
 
 Use `CITATION.cff` when citing the software. The academic author and affiliation
